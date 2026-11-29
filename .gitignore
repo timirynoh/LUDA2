@@ -6,3 +6,6 @@ supabase/.branches/
 
 # Rendered ad videos (large; sent to the owner directly)
 ad-video/
+
+# Company documents (CAC details, signed letters): kept out of the repository on purpose
+docs/company/
