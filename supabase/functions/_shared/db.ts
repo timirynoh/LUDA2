@@ -4,7 +4,7 @@
 import type { Fetch } from './providers.ts'
 
 export interface PaymentRow {
-  reference: string; provider: 'paystack' | 'flutterwave'; purpose: string
+  reference: string; provider: 'paystack' | 'flutterwave' | 'monnify'; purpose: string
   status: 'pending' | 'paid' | 'failed' | 'mismatch'
   amount_minor: number; currency: string; base_amount: number; base_currency: string; fx_rate: number
   email: string; item: Record<string, unknown>; provider_tx_id?: string | null

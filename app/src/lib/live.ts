@@ -7,8 +7,8 @@ const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const LIVE = !!BASE
 
 export type Cur = 'NGN' | 'TRY'
-export type Provider = 'paystack' | 'flutterwave'
-export const PROVIDER_LABEL: Record<Provider, string> = { paystack: 'Paystack', flutterwave: 'Flutterwave' }
+export type Provider = 'paystack' | 'flutterwave' | 'monnify'
+export const PROVIDER_LABEL: Record<Provider, string> = { paystack: 'Paystack', flutterwave: 'Flutterwave', monnify: 'Monnify' }
 
 export interface Session { access_token: string; refresh_token: string; expires_at: number }
 const KEY = 'luda.session'

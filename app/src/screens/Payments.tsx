@@ -13,7 +13,7 @@ import { downloadReceipt } from '../lib/receipt'
 import { useStore } from '../lib/store'
 
 export interface Order {
-  reference: string; provider: 'paystack' | 'flutterwave'; status: 'pending' | 'paid' | 'failed' | 'mismatch'; charge: number; currency: string
+  reference: string; provider: 'paystack' | 'flutterwave' | 'monnify'; status: 'pending' | 'paid' | 'failed' | 'mismatch'; charge: number; currency: string
   item: { kind: 'ticket' | 'bill'; label: string; total: number; fee: number; discount?: number; result?: { ticketId?: string; code?: string; billId?: string } | null; bill?: { type: string } }
   createdAt: string; paidAt: string | null; doneAt: string | null; refund: 'pending' | 'refunded' | 'failed' | null; refundNote: string | null; refundedAt: string | null
 }
@@ -107,7 +107,7 @@ function PaymentSheet({ o, onClose }: { o: Order; onClose: () => void }) {
     ['For', o.item.label], ['Paid', money(o.charge, o.currency)], ['Price', money(o.item.total, 'TRY')],
     ...(o.item.fee ? [['Luda service fee', money(o.item.fee, 'TRY')] as [string, string]] : []),
     ...(o.item.discount ? [['Reward discount', `−${money(o.item.discount, 'TRY')}`] as [string, string]] : []),
-    ['Paid with', o.provider === 'paystack' ? 'Card / bank (Paystack)' : 'Flutterwave'], ['Date', when(o.paidAt ?? o.createdAt)], ['Reference', o.reference],
+    ['Paid with', o.provider === 'paystack' ? 'Card / bank (Paystack)' : o.provider === 'monnify' ? 'Card / bank (Monnify)' : 'Flutterwave'], ['Date', when(o.paidAt ?? o.createdAt)], ['Reference', o.reference],
     ...(o.item.result?.code ? [['Ticket code', o.item.result.code] as [string, string]] : []),
     ...(o.refund ? [['Refund', o.refund === 'refunded' ? `Sent back${o.refundedAt ? ` on ${when(o.refundedAt)}` : ''}` : 'On its way to your card or bank'] as [string, string]] : []),
   ]

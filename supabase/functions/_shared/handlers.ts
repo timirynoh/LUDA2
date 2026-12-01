@@ -31,7 +31,7 @@ export interface Env extends Keys, FeeEnv, FxEnv, KycEnv, SmsEnv, DiditEnv, Topu
   FOREIGN_CURRENCIES?: string; FOREIGN_FEE_PCT?: string; FX_TRY_RATES?: string
   // Set to match each dashboard's "who pays the fee" setting, so the customer never pays it twice.
   // Paystack defaults to true (the owner's setting: customer pays); Flutterwave defaults to false.
-  PAYSTACK_CUSTOMER_PAYS_FEE?: string; FLW_CUSTOMER_PAYS_FEE?: string
+  PAYSTACK_CUSTOMER_PAYS_FEE?: string; FLW_CUSTOMER_PAYS_FEE?: string; MONNIFY_CUSTOMER_PAYS_FEE?: string
   PAYOUT_PROVIDERS?: string // order to try for withdrawals, default "paystack,flutterwave"
   SERVICE_KEY?: string // for private file storage (support-case photos)
   REWARDS_MONTHLY_CAP?: string // ₺ of cash rewards per month for everyone (default 5,000); after that prizes become points
@@ -95,7 +95,9 @@ const authEnv = (env: Env): AuthEnv => ({ SUPABASE_URL: env.SUPABASE_URL, AUTH_K
 const num = (v: string | undefined, dflt: number) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? dflt : Number(v))
 const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : NaN)
 const isCur = (c: unknown): c is Cur => CURRENCIES.includes(c as Cur)
-const providers = (env: Env): Provider[] => [env.PAYSTACK_SECRET_KEY && 'paystack', env.FLW_SECRET_KEY && 'flutterwave'].filter(Boolean) as Provider[]
+const monnifyOn = (env: Env) => !!(env.MONNIFY_API_KEY && env.MONNIFY_SECRET_KEY && env.MONNIFY_CONTRACT_CODE)
+// Monnify first (v1.40.0): Paystack refused to register Luda, so Naira checkouts go through Monnify when it's set up.
+const providers = (env: Env): Provider[] => [monnifyOn(env) && 'monnify', env.PAYSTACK_SECRET_KEY && 'paystack', env.FLW_SECRET_KEY && 'flutterwave'].filter(Boolean) as Provider[]
 const naira = (minor: number) => `₦${(minor / 100).toLocaleString('en-NG')}`
 const ticketCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint8Array(8); crypto.getRandomValues(b); return [...b].map((x) => a[x % 32]).join('') }
 
@@ -675,7 +677,7 @@ function priceOrder(body: Record<string, any>, env: Env, d: Deps, p: Profile) {
 /** Lira price → what the person pays at checkout, in the currency of the chosen payment method. */
 async function chargeFor(tryMinor: number, provider: Provider, cur: string, env: Env, d: Deps) {
   const flag = (v: string | undefined, def: boolean) => (v === undefined || v === '' ? def : /^(1|true|yes)$/i.test(v))
-  const providerAddsFee = provider === 'paystack' ? flag(env.PAYSTACK_CUSTOMER_PAYS_FEE, true) : flag(env.FLW_CUSTOMER_PAYS_FEE, false)
+  const providerAddsFee = provider === 'paystack' ? flag(env.PAYSTACK_CUSTOMER_PAYS_FEE, true) : provider === 'monnify' ? flag(env.MONNIFY_CUSTOMER_PAYS_FEE, false) : flag(env.FLW_CUSTOMER_PAYS_FEE, false)
   let amount: number, rate: number, paymentOptions: string | undefined
   if (cur === 'NGN') {
     rate = await ngnPerTry(env, d.fetch)
@@ -738,7 +740,7 @@ export async function refundOrder(reference: string, env: Env, d: Deps, why: str
   await d.db.fn('luda_discount_release', { p_user: p.user_id, p_ref: reference }).catch(() => {})
   const paid = fmtMoney(p.amount_minor, p.currency)
   try {
-    await refundPayment(p.provider, { reference, providerTxId: p.provider_tx_id }, env, d.fetch)
+    await refundPayment(p.provider, { reference, providerTxId: p.provider_tx_id, ...(p.provider === 'monnify' ? { amountMinor: Number(p.amount_minor) } : {}) }, env, d.fetch)
     await d.db.fn('luda_order_refund_set', { p_reference: reference, p_status: 'refunded', p_note: why })
     await d.db.log(reference, 'order_refunded', { why })
     await notifyUser(env, d, p.user_id, { emoji: '↩️', title: `Refund on its way: ${paid}`, body: `${it.label}. ${why} It usually reaches your card or bank in 5–10 business days.`, url: '/payments', tag: `refund:${reference}`, cat: 'money' })
@@ -783,7 +785,7 @@ export async function closeStalePayments(env: Env, d: Deps) {
 }
 
 export interface HealthProblem { code: string; text: string; fix?: string }
-const PROVIDER_NAME: Record<string, string> = { paystack: 'Paystack', flutterwave: 'Flutterwave' }
+const PROVIDER_NAME: Record<string, string> = { paystack: 'Paystack', flutterwave: 'Flutterwave', monnify: 'Monnify' }
 
 /** Runs every check the live check does, saves the result and returns it. Problems reach the owner as a To do + phone alert. */
 export async function runHealth(env: Env, d: Deps, by = 'auto') {
@@ -799,10 +801,11 @@ export async function runHealth(env: Env, d: Deps, by = 'auto') {
   if (n('bad_webhooks_24h')) problems.push({ code: 'badhook', text: `${n('bad_webhooks_24h')} webhook(s) rejected in the last 24 hours`, fix: 'The secret key or Flutterwave secret hash in Supabase doesn\'t match the provider dashboard.' })
   const hookUrl = `${env.SUPABASE_URL.replace(/\/$/, '')}/functions/v1/pay-webhook`
   for (const [prov, w] of Object.entries((c.webhooks ?? {}) as Record<string, { paid: number; received: number }>)) {
-    const on = prov === 'paystack' ? !!env.PAYSTACK_SECRET_KEY : !!env.FLW_SECRET_KEY
+    const on = prov === 'paystack' ? !!env.PAYSTACK_SECRET_KEY : prov === 'monnify' ? monnifyOn(env) : !!env.FLW_SECRET_KEY
     if (on && Number(w.paid) > 0 && Number(w.received) === 0) problems.push({ code: `webhook-${prov}`,
       text: `${PROVIDER_NAME[prov]} payments arrive but its webhooks don't (${w.paid} paid in 14 days, 0 webhooks)`,
-      fix: prov === 'flutterwave'
+      fix: prov === 'monnify' ? `In Monnify → Developers → Webhook URLs, set the Transaction completion URL to ${hookUrl} and Save.`
+        : prov === 'flutterwave'
         ? `In Flutterwave → Settings → Webhooks, set the URL to ${hookUrl}, put the same Secret hash as FLW_SECRET_HASH in Supabase, tick 'Receive webhook response in JSON' and charge/transfer events, then Save. Until then top-ups only arrive when the user reopens Luda.`
         : `In Paystack → Settings → API Keys & Webhooks, set the Live Webhook URL to ${hookUrl} and Save.` })
   }
@@ -1301,7 +1304,7 @@ const routes: Record<string, Route> = {
     const callbackUrl = `${env.APP_URL.replace(/\/$/, '')}/pay/return?provider=${provider}&ref=${reference}&order=1`
     let checkoutUrl: string
     try {
-      checkoutUrl = await initCheckout(provider, { reference, amountMinor: c2.charge, currency: cur, email: p.email, callbackUrl, title: `Luda: ${o.label}`.slice(0, 60), meta: { purpose: 'order', kind: o.kind, username: p.username }, paymentOptions: c2.paymentOptions }, env, d.fetch)
+      checkoutUrl = await initCheckout(provider, { reference, amountMinor: c2.charge, currency: cur, email: p.email, name: p.full_name ?? undefined, callbackUrl, title: `Luda: ${o.label}`.slice(0, 60), meta: { purpose: 'order', kind: o.kind, username: p.username }, paymentOptions: c2.paymentOptions }, env, d.fetch)
     } catch (e) {
       await d.db.settle(reference, 'failed')
       if (held) await d.db.fn('luda_discount_release', { p_user: p.user_id, p_ref: reference }).catch(() => {})
@@ -1364,7 +1367,7 @@ const routes: Record<string, Route> = {
     let credit: number, creditCur: Cur, fee: number, rate = 1, paymentOptions: string | undefined
     const flag = (v: string | undefined, d: boolean) => (v === undefined || v === '' ? d : /^(1|true|yes)$/i.test(v))
     // When the provider itself charges its fee to the customer, Luda must not add it again.
-    const providerAddsFee = provider === 'paystack' ? flag(env.PAYSTACK_CUSTOMER_PAYS_FEE, true) : flag(env.FLW_CUSTOMER_PAYS_FEE, false)
+    const providerAddsFee = provider === 'paystack' ? flag(env.PAYSTACK_CUSTOMER_PAYS_FEE, true) : provider === 'monnify' ? flag(env.MONNIFY_CUSTOMER_PAYS_FEE, false) : flag(env.FLW_CUSTOMER_PAYS_FEE, false)
     let estFee = 0
     if (cur === 'NGN') {
       if (!(amount >= LIMITS.minDeposit) || amount > LIMITS.maxDepositOnce || amount % 100) throw new Fail(`Enter a whole amount between ${naira(LIMITS.minDeposit)} and ${naira(LIMITS.maxDepositOnce)}`)
@@ -3601,7 +3604,7 @@ export async function handleWebhook(req: Request, env: Env, d: Deps): Promise<Re
   const provider = await checkWebhook(req.headers, raw, env)
   if (!provider) {
     // Record rejected webhooks (e.g. a wrong Flutterwave secret hash) so the owner's check can spot them.
-    const from = req.headers.get('x-paystack-signature') ? 'paystack' : req.headers.get('verif-hash') || req.headers.get('flutterwave-signature') ? 'flutterwave' : 'unknown'
+    const from = req.headers.get('monnify-signature') ? 'monnify' : req.headers.get('x-paystack-signature') ? 'paystack' : req.headers.get('verif-hash') || req.headers.get('flutterwave-signature') ? 'flutterwave' : 'unknown'
     if (await d.db.hit('badsig', 50, 3600).catch(() => false)) await d.db.log('-', 'webhook_bad_signature', { from })
     return new Response('bad signature', { status: 401 })
   }

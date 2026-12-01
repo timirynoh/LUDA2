@@ -5,7 +5,7 @@ import { CreditCard, Globe, Lock, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ReviewAndPin, errMsg } from './LiveMoney'
 import { Success } from './ui'
-import { PENDING_KEY, api, liveConfig, money, type Provider } from '../lib/live'
+import { PENDING_KEY, PROVIDER_LABEL, api, liveConfig, money, type Provider } from '../lib/live'
 
 export interface OrderBody { kind: 'ticket' | 'bill'; [k: string]: unknown }
 export interface Quote {
@@ -37,7 +37,8 @@ export function useQuote(body: OrderBody | null, payWith: Provider, currency: st
 function PayMethod({ payWith, currency, onPick }: { payWith: Provider; currency: string; onPick: (p: Provider, c: string) => void }) {
   const [opts, setOpts] = useState<{ providers: Provider[]; foreign: string[] }>({ providers: ['paystack'], foreign: [] })
   useEffect(() => { liveConfig().then((c) => setOpts({ providers: c.providers, foreign: c.foreign ?? [] })).catch(() => {}) }, [])
-  const naira = opts.providers.includes('paystack') ? 'paystack' : 'flutterwave'
+  // v1.40.0: Monnify takes Naira when it's set up on the server; Paystack otherwise.
+  const naira: Provider = opts.providers.includes('monnify') ? 'monnify' : opts.providers.includes('paystack') ? 'paystack' : 'flutterwave'
   return (
     <div className="flex flex-col gap-2">
       <p className="label">How do you want to pay?</p>
@@ -82,6 +83,7 @@ export function QuoteCard({ q, err }: { q: Quote | null; err?: string }) {
  */
 export function DirectPay({ body, rows, onClose, note }: { body: OrderBody; rows: [string, ReactNode][]; onClose: () => void; note?: ReactNode }) {
   const [payWith, setPayWith] = useState<Provider>('paystack')
+  useEffect(() => { liveConfig().then((c) => { if (c.providers.includes('monnify')) setPayWith((p) => (p === 'paystack' ? 'monnify' : p)) }).catch(() => {}) }, [])
   const [currency, setCurrency] = useState('NGN')
   const { q, err } = useQuote(body, payWith, currency)
   return (
@@ -92,7 +94,7 @@ export function DirectPay({ body, rows, onClose, note }: { body: OrderBody; rows
         <ReviewAndPin
           rows={[...rows, ['You pay', <b key="pay">{money(q.chargeMinor, q.currency)}</b>]]}
           holdLabel={`Hold to pay ${money(q.chargeMinor, q.currency)}`}
-          warning={note ?? <span className="flex items-start gap-2"><ShieldCheck size={15} className="mt-0.5 shrink-0" /> You pay on {payWith === 'paystack' ? 'Paystack' : 'Flutterwave'}'s secure page. Luda never sees your card. If we can't deliver, the money goes back to your card or bank.</span>}
+          warning={note ?? <span className="flex items-start gap-2"><ShieldCheck size={15} className="mt-0.5 shrink-0" /> You pay on {PROVIDER_LABEL[payWith]}'s secure page. Luda never sees your card. If we can't deliver, the money goes back to your card or bank.</span>}
           onClose={onClose}
           run={async (auth) => {
             const r = await api<Quote & { reference: string; checkoutUrl: string }>('POST', 'checkout', { ...body, payWith, currency, ...auth })

@@ -112,6 +112,7 @@ export function fakeWorld(q: (sql: string, p?: unknown[]) => Promise<any[]>) {
     topup: 'SUCCESSFUL' as string, // what the top-up partner answers: SUCCESSFUL | PROCESSING | 'refuse' (4xx) | 'down' (5xx)
     topups: new Map<string, { status: string; body: any }>(), // transaction id -> top-up
     refunds: [] as { provider: string; tx: string }[],
+    monnifyLogins: 0, monnifyInit: null as Record<string, any> | null, monnifyRefund: null as Record<string, any> | null,
     refundReply: 'ok' as 'ok' | 'refuse',
     mails: [] as { key: string; to: string; from: string; reply_to: string; subject: string; html: string; text: string }[],
     mailDown: false,
@@ -152,6 +153,30 @@ export function fakeWorld(q: (sql: string, p?: unknown[]) => Promise<any[]>) {
       const key = new Headers(init?.headers).get('idempotency-key') ?? ''
       if (!world.mails.some((m) => m.key === key)) world.mails.push({ key, to: body.to?.[0], from: body.from, reply_to: body.reply_to, subject: body.subject, html: body.html, text: body.text })
       return ok({ id: 'em_' + world.mails.length })
+    }
+    // Monnify (v1.40.0): sign in for a bearer token, then init / query / refund
+    if (url.host === 'api.monnify.com') {
+      const auth = new Headers(init?.headers).get('authorization') ?? ''
+      if (url.pathname === '/api/v1/auth/login') {
+        if (auth !== 'Basic ' + Buffer.from('MK_TEST:mnfy_secret').toString('base64')) return ok({ requestSuccessful: false, responseMessage: 'Invalid credentials' }, 401)
+        world.monnifyLogins++
+        return ok({ requestSuccessful: true, responseBody: { accessToken: 'mtok', expiresIn: 3599 } })
+      }
+      if (auth !== 'Bearer mtok') return ok({ requestSuccessful: false, responseMessage: 'Unauthorized' }, 401)
+      if (url.pathname === '/api/v1/merchant/transactions/init-transaction') {
+        world.inits.set(body.paymentReference, Math.round(body.amount * 100)); world.initCur.set(body.paymentReference, body.currencyCode); world.monnifyInit = body
+        return ok({ requestSuccessful: true, responseBody: { transactionReference: 'MNFY|' + body.paymentReference, paymentReference: body.paymentReference, checkoutUrl: `https://sandbox.sdk.monnify.com/checkout/${body.paymentReference}` } })
+      }
+      if (url.pathname === '/api/v2/merchant/transactions/query') {
+        const ref = url.searchParams.get('paymentReference')!, c = world.charges.get(ref) ?? { status: 'pending' }
+        return ok({ requestSuccessful: true, responseBody: { paymentStatus: c.status === 'success' ? 'PAID' : 'PENDING', amountPaid: (c.amount ?? world.inits.get(ref)!) / 100, amount: world.inits.get(ref)! / 100, currencyCode: 'NGN', paymentReference: ref, transactionReference: 'MNFY|' + ref } })
+      }
+      if (url.pathname === '/api/v1/refunds/initiate-refund') {
+        if (world.refundReply === 'refuse') return ok({ requestSuccessful: false, responseMessage: 'Refund not possible' }, 400)
+        world.refunds.push({ provider: 'monnify', tx: String(body.transactionReference) }); world.monnifyRefund = body
+        return ok({ requestSuccessful: true, responseBody: { refundStatus: 'IN_PROGRESS' } })
+      }
+      return ok({ requestSuccessful: false, responseMessage: 'not found' }, 404)
     }
     // Paystack
     if (url.host === 'api.paystack.co') {
@@ -267,4 +292,5 @@ export const ENV: Env = {
 export const sign = {
   paystack: (raw: string) => createHmac('sha512', ENV.PAYSTACK_SECRET_KEY!).update(raw).digest('hex'),
   flutterwave: (raw: string) => createHmac('sha256', ENV.FLW_SECRET_HASH!).update(raw).digest('base64'),
+  monnify: (raw: string) => createHmac('sha512', 'mnfy_secret').update(raw).digest('hex'),
 }
