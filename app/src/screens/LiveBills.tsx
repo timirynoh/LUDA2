@@ -19,6 +19,7 @@ import { useLive } from '../lib/liveStore'
 import { useStore } from '../lib/store'
 import { HelpChip } from '../components/HelpCenter'
 import { ResidencyFeeSheet } from '../components/ResidencyFees'
+import { PLAN_OPERATOR, PlanCard, PlanPicker, usePlans, type Plan } from '../components/Plans'
 
 const ICONS: Record<BillCategory, typeof Zap> = { electricity: Zap, water: Droplets, gas: Flame, internet: Wifi, mobile: Smartphone, rent: Home }
 const SERVER_TYPE: Record<BillCategory, string> = { electricity: 'electricity', water: 'water', gas: 'other', internet: 'internet', mobile: 'phone', rent: 'rent' }
@@ -168,18 +169,28 @@ function PaySheet({ billerId, label, auto, maxAuto, prefill, feeFor, onClose, on
   const [remind, setRemind] = useState(prefill?.remind_day ?? 0)
   const [name, setName] = useState(prefill?.label ?? '')
   const [result, setResult] = useState<string | null>(null)
-  const instant = auto && isTopup(details.kind)
-  const amount = toMinor(amt), fee = feeFor(amount), total = amount + fee, bal = me?.balances.TRY ?? 0
-  const missing = spec.fields.filter((f) => !f.optional && !(details[f.key] ?? '').trim())
+  // v1.39.0: Turkcell, Vodafone and Internet start with the plan list (real prices from Luda HQ); "type the amount" keeps the old form.
+  const plans = usePlans(billerId)
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [own, setOwn] = useState(WALLET || !!prefill)
+  const picking = !own && !plan && !!plans?.length
+  const planKeys = plan ? (b.category === 'mobile' ? ['kind', 'package'] : ['isp']) : []
+  const fields = spec.fields.filter((f) => !planKeys.includes(f.key))
+  const instant = !plan && auto && isTopup(details.kind)
+  const amount = plan ? plan.priceMinor : toMinor(amt), fee = feeFor(amount), total = amount + fee, bal = me?.balances.TRY ?? 0
+  const missing = fields.filter((f) => !f.optional && !(details[f.key] ?? '').trim())
   const ok = account.replace(/\s/g, '').length >= 3 && amount >= 10_00 && amount % 100 === 0 && (!WALLET || total <= bal) && !missing.length && (!instant || amount <= maxAuto)
-  const filled = spec.fields.filter((f) => (details[f.key] ?? '').trim()).map((f) => [f.label, details[f.key].trim()] as [string, string])
-  const eta = instant ? 'in seconds' : etaText()
+  const filled = fields.filter((f) => (details[f.key] ?? '').trim()).map((f) => [f.label, details[f.key].trim()] as [string, string])
+  const eta = instant ? 'in seconds' : plan?.buy === 'store' ? 'by the next working day' : etaText()
+  const provider = plan && b.category !== 'mobile' ? PLAN_OPERATOR[plan.operator] ?? label : label
+  const sendDetails = () => cleanDetails(plan ? { ...details, ...(b.category === 'mobile' ? { kind: 'Package / bundle', package: plan.name } : { isp: provider }) } : details)
+  const pick = (p: Plan) => { setPlan(p); setOwn(false) }
   return (
     <Sheet open onClose={onClose} title={label}>
       {step === 'pay' && !WALLET ? (
         <DirectPay onClose={() => setStep('check')}
-          body={{ kind: 'bill', type: SERVER_TYPE[b.category], biller: billerId, provider: label, account: account.replace(/\s/g, ''), amountMinor: amount, details: cleanDetails(details), confirmed: true, save, label: name.trim(), remind, files: files.map(({ name: n, type, data }) => ({ name: n, type, data })) }}
-          rows={[['Bill', label], [spec.account, account], ['Bill amount', lira(amount)], ['Ready', instant ? '⚡ Instant' : eta]]} />
+          body={{ kind: 'bill', type: SERVER_TYPE[b.category], biller: billerId, provider, account: account.replace(/\s/g, ''), amountMinor: amount, ...(plan ? { planId: plan.id } : {}), details: sendDetails(), confirmed: true, save, label: name.trim(), remind, files: files.map(({ name: n, type, data }) => ({ name: n, type, data })) }}
+          rows={[['Bill', provider], ...(plan ? [['Plan', plan.name]] as [string, string][] : []), [spec.account, account], [plan ? 'Plan price' : 'Bill amount', lira(amount)], ['Ready', instant ? '⚡ Instant' : eta]]} />
       ) : step === 'pay' ? (
         <ReviewAndPin holdLabel={`Hold to pay ${lira(total)}`} onClose={() => setStep('check')}
           rows={[['Bill', label], [spec.account, account], ['Bill amount', lira(amount)], ['Service fee', lira(fee)], ['From Lira wallet', <b key="t">{lira(total)}</b>], ['Ready', instant ? '⚡ Instant' : eta]]}
@@ -192,11 +203,13 @@ function PaySheet({ billerId, label, auto, maxAuto, prefill, feeFor, onClose, on
           done={result === 'paid' ? <Success title="Airtime sent ✅" sub={`${lira(amount)} is on ${account}. It can take a minute to show on the phone.`} onClose={onClose} />
             : result === 'processing' ? <Success title="Sending your airtime ⚡" sub="It usually takes a few seconds. You'll get a notification when it's done." onClose={onClose} />
             : <Success title="Your bill is being paid ⚡" sub={`We're paying ${lira(amount)} to ${label}. Expected ${etaText()}. The receipt will appear in My bills.`} onClose={onClose} />} />
+      ) : picking ? (
+        <PlanPicker plans={plans!} title={b.category === 'mobile' ? 'Pick the plan or package you want. Prices are the operator\'s own.' : 'Pick your internet company and package.'} onPick={pick} onOwn={() => setOwn(true)} />
       ) : step === 'check' ? (
         <div className="flex flex-col gap-3 pb-4">
           <p className="text-sm text-slate-300">Check every detail. We pay <b>exactly</b> what you entered.</p>
           <div className="divide-y divide-fg/5 rounded-2xl bg-fg/[0.04] text-sm">
-            {([[spec.account, account], ...filled, ['Amount on the bill', lira(amount)]] as [string, string][]).map(([k, v]) => (
+            {([...(plan ? [['Plan', plan.name]] : []), [spec.account, account], ...filled, [plan ? 'Plan price' : 'Amount on the bill', lira(amount)]] as [string, string][]).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 px-4 py-2.5"><span className="text-slate-400">{k}</span><span className="selectable text-end font-semibold">{v}</span></div>
             ))}
           </div>
@@ -210,8 +223,11 @@ function PaySheet({ billerId, label, auto, maxAuto, prefill, feeFor, onClose, on
       ) : (
         <div className="flex flex-col gap-3 pb-4">
           {spec.note && <p className="rounded-2xl bg-sky-400/10 p-3 text-xs text-sky-200">{spec.note}</p>}
+          {plan && <div className="flex flex-col gap-1.5"><PlanCard p={plan} picked />
+            <button className="self-start text-xs font-semibold text-mint-300" onClick={() => setPlan(null)}>Change plan</button></div>}
+          {!plan && !!plans?.length && <button className="self-start text-xs font-semibold text-mint-300" onClick={() => setOwn(false)}>← Pick from the plan list</button>}
           <label className="text-xs text-slate-400">{spec.account}<input className="input mt-1" value={account} onChange={(e) => setAccount(e.target.value)} placeholder={spec.accountPlaceholder} inputMode={b.category === 'mobile' || billerId === 'lpg' ? 'tel' : 'text'} /></label>
-          {spec.fields.map((f) => (
+          {fields.map((f) => (
             <label key={f.key} className="text-xs text-slate-400">{f.label}{f.optional && <span className="text-slate-500"> (optional)</span>}
               {f.options ? (
                 <div className="mt-1 flex flex-wrap gap-2">{f.options.map((o) => <button type="button" key={o} onClick={() => setDetails((d) => ({ ...d, [f.key]: o }))} className={`chip py-2 ${details[f.key] === o ? 'bg-mint-400/20 text-mint-200 ring-1 ring-mint-400/40' : 'bg-fg/[0.06] text-slate-300'}`}>{o}</button>)}</div>
@@ -219,11 +235,11 @@ function PaySheet({ billerId, label, auto, maxAuto, prefill, feeFor, onClose, on
             </label>
           ))}
           {instant && <p className="rounded-2xl bg-mint-400/10 p-3 text-xs text-mint-200">⚡ Instant: this airtime is sent automatically in seconds. If the operator doesn't accept it, the Luda team sends it for you instead.</p>}
-          <label className="text-xs text-slate-400">Amount on the bill (₺)<input className="input mt-1 text-lg font-bold" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="e.g. 640" inputMode="numeric" /></label>
+          {!plan && <label className="text-xs text-slate-400">Amount on the bill (₺)<input className="input mt-1 text-lg font-bold" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="e.g. 640" inputMode="numeric" /></label>}
           {instant && amount > maxAuto && <p className="text-xs text-rose-300">{`Airtime can be up to ${lira(maxAuto)} at a time.`}</p>}
-          {!instant && <div><p className="mb-1 text-xs text-slate-400">Photo of the bill (optional, helps us pay faster)</p><Attachments files={files} setFiles={(f) => setFiles(f.slice(0, 2))} /></div>}
+          {!instant && !plan && <div><p className="mb-1 text-xs text-slate-400">Photo of the bill (optional, helps us pay faster)</p><Attachments files={files} setFiles={(f) => setFiles(f.slice(0, 2))} /></div>}
           {amount > 0 && <div className="divide-y divide-fg/5 rounded-2xl bg-fg/[0.04] text-sm">
-            <div className="flex justify-between px-4 py-2.5"><span className="text-slate-400">Bill</span><span>{lira(amount)}</span></div>
+            <div className="flex justify-between px-4 py-2.5"><span className="text-slate-400">{plan ? 'Plan' : 'Bill'}</span><span>{lira(amount)}</span></div>
             <div className="flex justify-between px-4 py-2.5"><span className="text-slate-400">Service fee</span><span>{lira(fee)}</span></div>
             <div className="flex justify-between px-4 py-2.5"><span className="text-slate-400">Total</span><b className="text-mint-300">{lira(total)}</b></div>
             <div className="flex justify-between px-4 py-2.5"><span className="text-slate-400">Ready</span><span className="text-mint-200">⚡ {eta}</span></div>

@@ -163,7 +163,7 @@ export const BILL_FIELDS: Record<string, { account: string; accountPlaceholder: 
     { key: 'kind', label: 'What to pay', options: ['Airtime (prepaid)', 'Monthly bill (postpaid)', 'Package / bundle'] },
     { key: 'package', label: 'Package name', placeholder: 'e.g. 20 GB student pack', optional: true }] },
   fiber: { account: 'Customer / subscriber no.', accountPlaceholder: 'From your internet bill', fields: [
-    { key: 'isp', label: 'Internet provider', options: ['Telekomünikasyon Dairesi', 'Multimax', 'Other'] }, NAME_ON_BILL] },
+    { key: 'isp', label: 'Internet provider', options: ['Extend', 'Multimax', 'FreeNet', 'Nethouse', 'TowerNet', 'FixNet', 'Vodafone Telsim', 'Kuzey Kıbrıs Turkcell', 'Other'] }, NAME_ON_BILL] },
   rent: { account: 'Room / flat / dorm ID', accountPlaceholder: 'e.g. Flat 4B or dorm no.', note: 'Rent is sent by bank transfer to the IBAN you enter.', fields: [
     { key: 'landlord', label: "Landlord's full name (account holder)", placeholder: 'Exactly as on the bank account' }, { key: 'iban', label: 'IBAN', placeholder: 'TR00 0000 0000 0000 0000 0000 00' },
     { key: 'period', label: 'Rent month', placeholder: 'e.g. November 2026' }, { key: 'reference', label: 'Payment description', placeholder: 'What the landlord wants written', optional: true }] },

@@ -412,6 +412,29 @@ export function billEta(now: Date) {
   return next
 }
 
+/** A plan the team buys in an operator's shop (v1.39.0): by 19:00 Cyprus time on the next working day (Monday–Saturday). */
+export function storeEta(now: Date) {
+  const H = cyOffsetMs(now)
+  const local = new Date(now.getTime() + H)
+  let day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1, 19))
+  if (day.getUTCDay() === 0) day = new Date(day.getTime() + 86400_000) // shops are closed on Sunday
+  return new Date(day.getTime() - H)
+}
+
+/** Mobile and home-internet plans with their real prices, kept up to date by staff in Luda HQ (v1.39.0). */
+interface Plan { id: string; operator: string; category: 'mobile' | 'home'; name: string; data: string; validity: string; price_minor: number; buy: 'online' | 'store'; active: boolean }
+const PLAN_OPERATORS: Record<string, string> = { turkcell: 'Kuzey Kıbrıs Turkcell', telsim: 'Vodafone Telsim', extend: 'Extend', multimax: 'Multimax', freenet: 'FreeNet', nethouse: 'Nethouse', towernet: 'TowerNet', fixnet: 'FixNet' }
+/** Loads the plan the person picked and checks it fits the bill; the price always comes from here. */
+async function withPlan(body: Record<string, any>, d: Deps) {
+  delete body.plan // only the server sets this
+  if (body.kind !== 'bill' || !body.planId) return body
+  const plan = await d.db.fn<Plan | null>('luda_plan_get', { p_id: uuid(body.planId) })
+  if (!plan) throw new Fail('That plan is no longer available. Pick another one.')
+  const mobile = plan.category === 'mobile'
+  if (mobile ? body.type !== 'phone' || body.biller !== plan.operator : body.type !== 'internet') throw new Fail('That plan is not for this bill')
+  return { ...body, plan, provider: mobile ? body.provider : PLAN_OPERATORS[plan.operator] ?? body.provider, amountMinor: Number(plan.price_minor) }
+}
+
 /** Stores up to 4 attached photos/PDFs privately; returns their storage paths. */
 async function storeFiles(env: Env, d: Deps, userId: string, caseId: string, files: unknown): Promise<string[]> {
   const list = Array.isArray(files) ? files.slice(0, 5) : []
@@ -567,7 +590,7 @@ export async function finalizeDeposit(reference: string, env: Env, d: Deps, sour
 // If a service can't be delivered, the money goes back to the card/bank through the provider's refund API.
 
 export type OrderKind = 'ticket' | 'bill'
-interface BillSpec { type: string; provider: string; account: string; amount: number; biller: string | null; details: Record<string, string>; op?: { id: number; country: string }; phone: string | null }
+interface BillSpec { type: string; provider: string; account: string; amount: number; biller: string | null; details: Record<string, string>; op?: { id: number; country: string }; phone: string | null; store?: boolean }
 
 /** Same checks as before for a bill, rent or mobile top-up. */
 function billSpec(body: Record<string, any>, env: Env): BillSpec {
@@ -587,6 +610,17 @@ function billSpec(body: Record<string, any>, env: Env): BillSpec {
     details.official = isGovLink(details.link) ? 'yes' : 'no'
   }
   if (type === 'rent' && (!details.landlord || !details.iban || !details.period)) throw new Fail("Add the landlord's name, their IBAN and the rent month")
+  // A plan picked from the list (v1.39.0): `body.plan` is set by the server from the plans table, never by the app.
+  const plan = body.plan as Plan | undefined
+  if (plan) {
+    details.plan = plan.name
+    if (plan.data) details.plan_data = plan.data.slice(0, 80)
+    if (plan.validity) details.plan_validity = plan.validity.slice(0, 80)
+    if (plan.buy === 'store') details.buy = 'In a shop'
+    if (type === 'phone') details.kind = 'Package / bundle'
+    if (body.confirmed !== true) throw new Fail('Please confirm the bill details are correct')
+    return { type, provider, account, amount: Number(plan.price_minor), biller, details, phone: null, store: plan.buy === 'store' }
+  }
   const op = type === 'phone' && biller && /top-up|airtime/i.test(details.kind ?? '') ? topupOperators(env)[biller] : undefined
   const phone = op ? mobileNumber(account) : null
   if (op && !phone) throw new Fail('Enter the mobile number like 0533 123 45 67')
@@ -600,7 +634,7 @@ const BILL_WORD: Record<string, string> = { residency: 'Residency fee', electric
 /** Puts a bill in the team's queue (paid for from the order that just came in), plus saved bill and auto top-up. */
 async function placeBill(env: Env, d: Deps, userId: string, spec: BillSpec, files: string[], extra: { save?: boolean; label?: string; remind?: number | null; orderRef?: string }) {
   const fee = billFee(spec.amount, env)
-  const eta = billEta(d.now?.() ?? new Date())
+  const eta = spec.store ? storeEta(d.now?.() ?? new Date()) : billEta(d.now?.() ?? new Date())
   const bill = await d.db.fn<Record<string, unknown>>('luda_bill_create', { p_user: userId, p_type: spec.type, p_provider: spec.provider, p_account: spec.account, p_amount: spec.amount, p_fee: fee, p_files: files, p_details: spec.details, p_eta: eta.toISOString() }).catch(featureErr)
   const id = String(bill.id)
   await d.db.log(id, 'bill_new', { user: userId, type: spec.type, amount: spec.amount, fee, biller: spec.biller, order: extra.orderRef ?? null })
@@ -1244,6 +1278,7 @@ const routes: Record<string, Route> = {
     const provider = (body.payWith ?? 'paystack') as Provider
     if (!providers(env).includes(provider)) throw new Fail('That payment method is not available')
     const cur = String(body.currency ?? 'NGN').toUpperCase()
+    body = await withPlan(body, d)
     const o = priceOrder(body, env, d, p)
     const have = int(await d.db.fn<number>('luda_discount', { p_user: p.user_id }).catch(() => 0))
     const maxDisc = Math.max(0, o.total - 10_00) // at least ₺10 is always paid at checkout
@@ -2752,6 +2787,36 @@ const routes: Record<string, Route> = {
 
   /* ---------------- Home banners ---------------- */
   'GET banners': async ({ d }) => ({ banners: await d.db.fn('luda_banners_live', {}) }),
+
+  /* ---------------- Mobile & home-internet plans (v1.39.0) ---------------- */
+  'GET plans': async ({ d }) => ({ plans: await d.db.fn('luda_plans_live', {}) }),
+  'GET admin-plans': async ({ req, env, d }) => { await staff(req, env, d, 'content', 'view'); return { plans: await d.db.fn('luda_plans_all', {}), operators: PLAN_OPERATORS } },
+  'POST admin-plan-save': async ({ req, env, d, body }) => {
+    const a = await staff(req, env, d, 'content', 'edit')
+    const b = (body.plan ?? {}) as Record<string, unknown>
+    const operator = String(b.operator ?? '')
+    if (!PLAN_OPERATORS[operator]) throw new Fail('Pick the company')
+    const category = b.category === 'home' ? 'home' : b.category === 'mobile' ? 'mobile' : ''
+    if (!category) throw new Fail('Pick mobile or home internet')
+    if (category === 'mobile' && !['turkcell', 'telsim'].includes(operator)) throw new Fail('Mobile plans are only Turkcell or Vodafone')
+    const source = cleanText(b.source, 300)
+    if (source && !/^https:\/\/[^\s]+$/.test(source)) throw new Fail('The source must be a https:// link')
+    const data = {
+      operator, category, kind: cleanText(b.kind, 40), name: clean(b.name, 60, 'the plan name', 2), data: cleanText(b.data, 40), minutes: cleanText(b.minutes, 120),
+      sms: cleanText(b.sms, 30), speed: cleanText(b.speed, 30), validity: cleanText(b.validity, 40), note: cleanText(b.note, 240),
+      price_minor: lira(b.priceMinor, 10, 50_000, 'The price'), buy: b.buy === 'store' ? 'store' : 'online', source, active: b.active !== false,
+      sort: Math.max(-1000, Math.min(1000, int(b.sort ?? 0))),
+    }
+    const saved = await d.db.fn<Record<string, unknown>>('luda_plan_save', { p_id: b.id ? uuid(b.id) : null, p: data, p_by: a.user_id }).catch(communityErr)
+    await d.db.log(String(saved.id), 'admin_plan_saved', { by: a.username, name: data.name, price: data.price_minor })
+    return { plan: saved }
+  },
+  'POST admin-plan-delete': async ({ req, env, d, body }) => {
+    const a = await staff(req, env, d, 'content', 'full')
+    if (!(await d.db.fn<boolean>('luda_plan_delete', { p_id: uuid(body.id) }))) throw new Fail('Not found', 404)
+    await d.db.log(String(body.id), 'admin_plan_deleted', { by: a.username })
+    return { ok: true }
+  },
 
   /* Nearby directory: real OpenStreetMap places saved on the server per city + category (v1.16.0). Public
      (it's open map data), limited per network. A copy older than a week is refreshed; if Overpass is down the
