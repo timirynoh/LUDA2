@@ -1,5 +1,6 @@
 // Live trader profile (/u/:name): everything comes from the server — real completed orders, completion rate,
 // release/send speed and reviews. Nothing here is typed by the person themselves.
+import { MessageButton } from '../components/MessageButton'
 import { ESCROW } from '../config'
 import { Ban, BadgeCheck, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -44,6 +45,7 @@ export function LiveTrader() {
             {!t.me && <Presence at={t.lastSeen ?? null} />}
           </div>
         </div>
+        {!t.me && <MessageButton to={t.username} label={`Message ${t.name.split(' ')[0]}`} />}
         {ESCROW && <div className="grid grid-cols-3 gap-2 text-center">
           <div className="card px-2 py-3"><p className="text-xl font-extrabold">{st.trades}</p><p className="text-[11px] text-slate-400">P2P trades</p></div>
           <div className="card px-2 py-3"><p className="text-xl font-extrabold">{st.rate == null ? '—' : `${st.rate}%`}</p><p className="text-[11px] text-slate-400">Completed</p></div>

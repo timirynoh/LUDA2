@@ -224,7 +224,7 @@ function GuideEditor({ g, onClose, onDone }: { g: Guide; onClose: () => void; on
 }
 
 /** "Stay safe" reminder under every contact button (v1.41.0): opens the Common scams guide. */
-export function StaySafe({ text = 'Never pay a deposit or fee before you see it in person.' }: { text?: string }) {
+export function StaySafe({ text = 'Keep the chat in Luda. Never pay before you see it.' }: { text?: string }) {
   if (!LIVE) return null
   return (
     <p className="flex flex-wrap items-center gap-x-1 rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-200">

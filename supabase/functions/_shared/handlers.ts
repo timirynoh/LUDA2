@@ -437,6 +437,26 @@ async function withPlan(body: Record<string, any>, d: Deps) {
   return { ...body, plan, provider: mobile ? body.provider : PLAN_OPERATORS[plan.operator] ?? body.provider, amountMinor: Number(plan.price_minor) }
 }
 
+/** A chat message's text and photos (v1.42.0): at least one of them; text goes through the scam/abuse filter. */
+async function chatContent(env: Env, d: Deps, userId: string, folder: string, body: Record<string, any>) {
+  const files = Array.isArray(body.files) ? body.files : []
+  if (files.some((f: { type?: unknown }) => !/^image\/(jpeg|png|webp)$/.test(String(f?.type ?? '')))) throw new Fail('Only photos (JPG, PNG or WEBP) can be sent in chats')
+  const raw = cleanText(body.body, 1000)
+  if (!raw && !files.length) throw new Fail('Type a message or add a photo')
+  if (raw) { const bad = textProblem(raw); if (bad) throw new Fail(bad) }
+  const photos = files.length ? await storeFiles(env, d, userId, folder, files) : []
+  return { text: raw, photos }
+}
+/** The listing a private chat is about, with a short-lived link to its photo (the storage path stays private). */
+async function aboutView(env: Env, d: Deps, a: Record<string, string> | null) {
+  if (!a) return null
+  const { photoKey, ...rest } = a
+  return { ...rest, photo: photoKey ? (await signAll(env, d, [photoKey]))[0] ?? '' : '' }
+}
+/** Chat messages with short-lived links to their photos. */
+const withPhotos = (env: Env, d: Deps, msgs: Record<string, any>[] | null | undefined) =>
+  Promise.all((msgs ?? []).map(async (m) => ({ ...m, photos: m.photos?.length ? await signAll(env, d, m.photos) : [] })))
+
 /** Stores up to 4 attached photos/PDFs privately; returns their storage paths. */
 async function storeFiles(env: Env, d: Deps, userId: string, caseId: string, files: unknown): Promise<string[]> {
   const list = Array.isArray(files) ? files.slice(0, 5) : []
@@ -1107,6 +1127,8 @@ const communityErr = (e: unknown): never => {
     if (e.message === 'name_taken') throw new Fail('A group with this name already exists. Join it instead!')
     if (e.message === 'not_member') throw new Fail('Join the group first', 403)
     if (e.message === 'owner_cannot_leave') throw new Fail("You created this group, so you can't leave it")
+    if (e.message === 'blocked') throw new Fail("You can't message this person", 403)
+    if (e.message === 'dm_self') throw new Fail("You can't message yourself")
   }
   return moneyMsg(e)
 }
@@ -1229,7 +1251,7 @@ const routes: Record<string, Route> = {
     const staffOf = await permsOf(p, env, d)
     const [balances, history, tickets, withdrawals, deposits] = await Promise.all([d.db.balances(p.user_id), d.db.history(p.user_id, 40), d.db.tickets(p.user_id, 30), d.db.withdrawals(p.user_id, 20), d.db.deposits(p.user_id, 20)])
     return {
-      profile: { username: p.username, fullName: p.full_name, email: p.email, kyc: p.kyc_status, kycName: p.kyc_name, hasPin: !!p.pin_hash, isAdmin: !!staffOf, staff: staffOf, kycTriesLeft: kycTriesLeft(p), kycStartedAt: p.kyc_started_at ?? null, frozen: p.frozen, frozenBy: p.frozen_by ?? null, phone: p.phone ? p.phone.slice(0, 4) + '•••' + p.phone.slice(-3) : null, phoneVerified: !!p.phone_verified_at, moneyHoldUntil: p.money_hold_until ?? null, university: p.university ?? null, hasPasscode: !!p.passcode_hash, inboxUnread: await d.db.fn<number>('luda_inbox_unread', { p_user: p.user_id }).catch(() => 0), discountMinor: int(await d.db.fn<number>('luda_discount', { p_user: p.user_id }).catch(() => 0)), termsVersion: Number(p.terms_version ?? 0), termsCurrent: Number((await d.db.fn<{ version?: number } | null>('luda_guide', { p_slug: 'terms' }).catch(() => null))?.version ?? 0) },
+      profile: { username: p.username, fullName: p.full_name, email: p.email, kyc: p.kyc_status, kycName: p.kyc_name, hasPin: !!p.pin_hash, isAdmin: !!staffOf, staff: staffOf, kycTriesLeft: kycTriesLeft(p), kycStartedAt: p.kyc_started_at ?? null, frozen: p.frozen, frozenBy: p.frozen_by ?? null, phone: p.phone ? p.phone.slice(0, 4) + '•••' + p.phone.slice(-3) : null, phoneVerified: !!p.phone_verified_at, moneyHoldUntil: p.money_hold_until ?? null, university: p.university ?? null, hasPasscode: !!p.passcode_hash, inboxUnread: await d.db.fn<number>('luda_inbox_unread', { p_user: p.user_id }).catch(() => 0), messagesUnread: await d.db.fn<number>('luda_dm_unread', { p_me: p.user_id }).catch(() => 0), chatsUnread: await d.db.fn<number>('luda_chats_unread', { p_me: p.user_id }).catch(() => 0), discountMinor: int(await d.db.fn<number>('luda_discount', { p_user: p.user_id }).catch(() => 0)), termsVersion: Number(p.terms_version ?? 0), termsCurrent: Number((await d.db.fn<{ version?: number } | null>('luda_guide', { p_slug: 'terms' }).catch(() => null))?.version ?? 0) },
       // Every top-up attempt with its status (pending / paid / failed / mismatch), so the app can show all of them.
       deposits: deposits.map((x) => ({ reference: x.reference, provider: x.provider, status: x.status, chargeMinor: Number(x.amount_minor), currency: x.currency, feeMinor: Number(x.fee_minor ?? 0), creditMinor: Number(x.credit_minor ?? 0), creditCurrency: x.credit_currency ?? 'NGN', createdAt: x.created_at, paidAt: x.paid_at ?? null })),
       fx: await d.db.fn('luda_fx', { p_user: p.user_id }).catch(() => null),
@@ -2012,13 +2034,9 @@ const routes: Record<string, Route> = {
     const id = crypto.randomUUID()
     const photos = await storeFiles(env, d, p.user_id, `market-${id}`, body.photos)
     if (photos.some((x) => x.endsWith('.pdf'))) throw new Fail('Photos only (JPG, PNG or WEBP)')
-    // While escrow is paused the Market is listings only: buyers contact the seller (WhatsApp number, optional).
-    const contact = String(body.contact ?? '').replace(/[^\d+]/g, '').slice(0, 16)
-    if (contact && !/^\+?\d{8,15}$/.test(contact)) throw new Fail('Enter a WhatsApp number with the country code, e.g. +90 533 123 4567')
-    if (!escrowOn(env) && !contact) throw new Fail('Add your WhatsApp number so buyers can contact you')
+    // v1.42.0: buyers message the seller inside Luda; a WhatsApp number is no longer asked for or shown.
     const row = await d.db.fn<Record<string, unknown>>('luda_market_create', { p_id: id, p_seller: p.user_id, p_title: title, p_description: description, p_category: category, p_city: city, p_price: price, p_photos: photos }).catch(featureErr)
-    if (contact) await d.db.fn('luda_market_contact', { p_listing: id, p_seller: p.user_id, p_contact: contact })
-    return { item: { ...row, contact: contact || null } }
+    return { item: row }
   },
 
   'POST market-remove': async ({ req, env, d, body }) => {
@@ -2761,7 +2779,12 @@ const routes: Record<string, Route> = {
   'GET group-messages': async ({ req, env, d, url }) => {
     const p = await me(req, env, d)
     const after = Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0))
-    return { messages: await d.db.fn('luda_group_messages', { p_group: uuid(url.searchParams.get('id')), p_user: p.user_id, p_after: after }).catch(communityErr) }
+    const r = await d.db.fn<{ messages: Record<string, any>[]; readUpTo: number; online: number }>('luda_group_messages', { p_group: uuid(url.searchParams.get('id')), p_user: p.user_id, p_after: after }).catch(communityErr)
+    return { ...r, messages: await withPhotos(env, d, r.messages) }
+  },
+  'GET group-members': async ({ req, env, d, url }) => {
+    const p = await me(req, env, d)
+    return { members: await d.db.fn('luda_group_members', { p_group: uuid(url.searchParams.get('id')), p_user: p.user_id }).catch(communityErr) }
   },
 
   'POST group-send': async ({ req, env, d, body }) => {
@@ -2769,9 +2792,90 @@ const routes: Record<string, Route> = {
     if (p.frozen) throw new Fail('Your account is on hold', 403)
     await limit(d, `chat:${p.user_id}`, 5, 10, '🐢 Slow down: 5 messages every 10 seconds')
     await limit(d, `chatday:${p.user_id}`, 400, 86400, "You've sent a lot today. Try again tomorrow.")
-    const text = clean(body.body, 1000, 'a message')
-    const m = await d.db.fn<Record<string, unknown>>('luda_group_send', { p_group: uuid(body.id), p_user: p.user_id, p_body: text }).catch(communityErr)
+    const { text, photos } = await chatContent(env, d, p.user_id, `grp-${uuid(body.id)}`, body)
+    const m = await d.db.fn<Record<string, unknown>>('luda_group_send2', { p_group: uuid(body.id), p_user: p.user_id, p_body: text, p_photos: photos, p_reply: body.replyTo ? int(body.replyTo) : null }).catch(communityErr)
     return { message: m }
+  },
+
+  /* ---------------- private messages (v1.42.0) ---------------- */
+  'GET dms': async ({ req, env, d }) => {
+    const p = await me(req, env, d)
+    const threads = await d.db.fn<{ about: Record<string, unknown> | null }[]>('luda_dm_list', { p_me: p.user_id })
+    return { threads: threads.map((t) => ({ ...t, about: t.about ? { title: t.about.title, kind: t.about.kind } : null })), canStart: p.kyc_status === 'verified' }
+  },
+  // Open (or reopen) the conversation with someone, optionally about a listing. Only verified people can start one.
+  'POST dm-start': async ({ req, env, d, body }) => {
+    const p = await me(req, env, d)
+    let otherId: string | null = null
+    let about: Record<string, string> | null = null
+    if (body.market || body.post) {
+      // 'Message' on a Market item or a post: the other person and the listing come from the server.
+      const kind = body.market ? 'market' : 'post'
+      const t = await d.db.fn<{ user: string; title: string; kind?: string; price: number | string; photo: string | null } | null>('luda_dm_target', { p_kind: kind, p_id: uuid(body.market ?? body.post) })
+      if (!t) throw new Fail('This post is no longer available', 404)
+      otherId = t.user
+      const price = kind === 'market' ? `₺${(Number(t.price) / 100).toLocaleString('en-US')}` : t.price ? `₺${Number(t.price).toLocaleString('en-US')}` : ''
+      about = { kind: kind === 'market' ? 'market' : String(t.kind), id: String(body.market ?? body.post), title: t.title.slice(0, 80), price, photoKey: t.photo ?? '' }
+    } else {
+      const other = await d.db.profileByUsername(String(body.to ?? '').replace(/^@/, '').toLowerCase().slice(0, 30))
+      if (!other) throw new Fail('That person was not found', 404)
+      otherId = other.user_id
+    }
+    if (otherId === p.user_id) throw new Fail("You can't message yourself")
+    const existing = await d.db.fn<string | null>('luda_dm_find', { p_a: p.user_id, p_b: otherId })
+    if (!existing) {
+      if (p.kyc_status !== 'verified') throw new Fail('Verify your ID to message someone new. It keeps scammers out. Anyone can reply to you.', 403)
+      if (p.frozen) throw new Fail('Your account is on hold', 403)
+      await limit(d, `dmnew:${p.user_id}`, 20, 86400, 'You started 20 new conversations today. Try again tomorrow.')
+    }
+    const id = await d.db.fn<string>('luda_dm_open', { p_me: p.user_id, p_other: otherId, p_about: about }).catch(communityErr)
+    return { id }
+  },
+  'GET dm': async ({ req, env, d, url }) => {
+    const p = await me(req, env, d)
+    const after = Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0))
+    const r = await d.db.fn<{ messages: Record<string, any>[] } & Record<string, unknown>>('luda_dm_view', { p_thread: uuid(url.searchParams.get('id')), p_me: p.user_id, p_after: after }).catch(communityErr)
+    return { ...r, about: await aboutView(env, d, r.about as Record<string, string> | null), messages: await withPhotos(env, d, r.messages) }
+  },
+  'POST dm-send': async ({ req, env, d, body }) => {
+    const p = await me(req, env, d)
+    if (p.frozen) throw new Fail('Your account is on hold', 403)
+    await limit(d, `chat:${p.user_id}`, 5, 10, '🐢 Slow down: 5 messages every 10 seconds')
+    await limit(d, `chatday:${p.user_id}`, 400, 86400, "You've sent a lot today. Try again tomorrow.")
+    const thread = uuid(body.id)
+    const { text, photos } = await chatContent(env, d, p.user_id, `dm-${thread}`, body)
+    const m = await d.db.fn<{ id: number; at: string; to: string }>('luda_dm_send', { p_thread: thread, p_me: p.user_id, p_body: text, p_photos: photos, p_reply: body.replyTo ? int(body.replyTo) : null }).catch(communityErr)
+    if (await d.db.hit(`dmnote:${thread}:${m.to}`, 1, 60).catch(() => false))
+      await notifyUser(env, d, m.to, { emoji: '💬', title: `New message from ${p.full_name || '@' + p.username}`, body: text ? text.slice(0, 80) : '📷 Photo', url: `/messages/${thread}`, tag: `dm:${thread}`, cat: 'chats' })
+    return { message: { id: m.id, at: m.at } }
+  },
+  'POST dm-delete': async ({ req, env, d, body }) => {
+    const p = await me(req, env, d)
+    if (!(await d.db.fn<boolean>('luda_dm_delete', { p_msg: int(body.messageId), p_me: p.user_id }))) throw new Fail("You can't delete this message", 403)
+    return { ok: true }
+  },
+  'POST dm-block': async ({ req, env, d, body }) => {
+    const p = await me(req, env, d)
+    const other = await d.db.profileByUsername(String(body.username ?? '').replace(/^@/, '').toLowerCase().slice(0, 30))
+    if (!other || other.user_id === p.user_id) throw new Fail('That person was not found', 404)
+    await d.db.fn('luda_dm_block', { p_me: p.user_id, p_other: other.user_id, p_block: body.block !== false })
+    return { ok: true }
+  },
+  'POST chat-report': async ({ req, env, d, body }) => {
+    const p = await me(req, env, d)
+    await limit(d, `chatreport:${p.user_id}`, 20, 86400, 'You sent a lot of reports today. The Luda team is looking at them.')
+    const kind = body.kind === 'group' ? 'group' : body.kind === 'user' ? 'user' : 'dm'
+    const target = kind === 'user' ? (await d.db.profileByUsername(String(body.username ?? '').replace(/^@/, '').toLowerCase().slice(0, 30)))?.user_id : null
+    if (kind === 'user' && !target) throw new Fail('That person was not found', 404)
+    await d.db.fn('luda_chat_report', { p_me: p.user_id, p_kind: kind, p_msg: kind === 'user' ? null : int(body.messageId), p_target: target, p_reason: cleanText(body.reason, 300) }).catch(communityErr)
+    return { ok: true }
+  },
+  'GET admin-chat-reports': async ({ req, env, d }) => { await staff(req, env, d, 'content', 'view'); return { reports: await d.db.fn('luda_chat_reports_admin', {}) } },
+  'POST admin-chat-report': async ({ req, env, d, body }) => {
+    const a = await staff(req, env, d, 'content', 'edit')
+    if (!(await d.db.fn<boolean>('luda_chat_report_close', { p_id: int(body.id), p_remove: body.remove === true, p_by: a.username }))) throw new Fail('Already handled', 409)
+    await d.db.log(String(body.id), 'admin_chat_report', { by: a.username, remove: body.remove === true })
+    return { ok: true }
   },
 
   'POST group-delete-msg': async ({ req, env, d, body }) => {

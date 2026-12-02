@@ -1,6 +1,6 @@
 // Live community posts: card, details sheet (report / remove), the posting form, and the "who can post" card.
 import { StaySafe } from './LiveGuides'
-import { BadgeCheck, Flag, MapPin, MessageCircle, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { BadgeCheck, Flag, MapPin, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BOARD, rulesText, type BoardKind, type BoardPost, type BoardRules } from '../lib/board'
@@ -8,7 +8,10 @@ import { api } from '../lib/live'
 import { ago } from './LiveKit'
 import { errMsg } from './LiveMoney'
 import { Attachments, type Upload } from './LiveSupport'
+import { MessageButton } from './MessageButton'
 import { Sheet, Success } from './ui'
+
+const MSG_LABEL: Record<string, string> = { housing: 'Message the owner', job: 'Message the employer', service: 'Message', event: 'Message the organiser', promo: 'Message the shop' }
 
 const val = (p: BoardPost, k: string) => p.data?.[k]
 const tl = (n: unknown) => `₺${Number(n).toLocaleString('en-US')}`
@@ -58,13 +61,11 @@ export function PostSheet({ p, onClose, onChange }: { p: BoardPost; onClose: () 
   const [msg, setMsg] = useState('')
   const [reporting, setReporting] = useState(false)
   const B = BOARD[p.kind]
-  const contact = String(val(p, 'contact') ?? val(p, 'phone') ?? '')
-  const wa = contact.replace(/[^\d+]/g, '')
   const act = async (route: string, body: Record<string, unknown>, done: string) => {
     setBusy(true); setMsg('')
     try { await api('POST', route, body); setMsg(done); onChange() } catch (e) { setMsg(errMsg(e)) } finally { setBusy(false) }
   }
-  const rows = B.fields.filter((f) => val(p, f.key) !== undefined && val(p, f.key) !== '' && f.key !== 'contact').map((f) => {
+  const rows = B.fields.filter((f) => val(p, f.key) !== undefined && val(p, f.key) !== '' && f.key !== 'contact' && f.key !== 'phone').map((f) => {
     const v = val(p, f.key)
     return [f.label, f.type === 'bool' ? (v ? 'Yes' : 'No') : f.type === 'date' ? new Date(String(v)).toLocaleString() : f.type === 'number' && /₺/.test(f.label) ? tl(v) : String(v)] as [string, string]
   })
@@ -81,8 +82,8 @@ export function PostSheet({ p, onClose, onChange }: { p: BoardPost; onClose: () 
           <div className="min-w-0 flex-1 text-sm"><p className="flex items-center gap-1 font-semibold">{p.official ? 'Luda team' : p.authorName}{(p.authorVerified || p.official) && <BadgeCheck size={14} className="text-mint-300" />}</p>
             <p className="text-xs text-slate-400">{p.official ? 'Official post' : `@${p.author} · ${p.authorVerified ? 'ID verified' : 'not verified'}`} · {ago(p.created_at)}</p></div>
         </div>
-        {contact && <a href={wa.length >= 8 ? `https://wa.me/${wa.replace(/^\+/, '')}` : `mailto:${contact}`} target="_blank" rel="noreferrer" className="btn-primary py-3.5"><MessageCircle size={17} /> Contact {wa.length >= 8 ? 'on WhatsApp' : ''}</a>}
-        {contact && p.kind !== 'news' && p.kind !== 'place' && <StaySafe text={p.kind === 'job' ? 'Real employers never charge you to work or keep your passport.' : p.kind === 'service' ? 'Agree the price before the work starts, and pay when it is done.' : undefined} />}
+        {!p.mine && p.kind !== 'news' && p.kind !== 'place' && <MessageButton post={p.id} label={MSG_LABEL[p.kind] ?? 'Message'} />}
+        {!p.mine && p.kind !== 'news' && p.kind !== 'place' && <StaySafe text={p.kind === 'job' ? 'Real employers never charge you to work or keep your passport.' : p.kind === 'service' ? 'Agree the price before the work starts, and pay when it is done.' : undefined} />}
         {p.kind === 'housing' && <p className="rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-100">🛡️ Never send a deposit before you've seen the place and met the landlord in person.</p>}
         {p.status === 'review' && p.mine && <p className="rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-100">⏳ A Luda team member is checking this. It will appear for everyone once approved.</p>}
         {p.review_note && p.mine && <p className="text-xs text-slate-400">Note from the team: {p.review_note}</p>}

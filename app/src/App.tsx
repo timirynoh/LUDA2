@@ -70,6 +70,7 @@ const CyprusGuide = lazy(() => import('./screens/CyprusGuide'))
 const LiveChats = lazy(() => import('./screens/LiveChats'))
 const LiveP2POrder = lazy(() => import('./screens/LiveP2P'))
 const LiveChatRoom = lazy(() => import('./screens/LiveChatRoom'))
+const LiveMessages = lazy(() => import('./screens/LiveMessages'))
 const LiveBills = lazy(() => import('./screens/LiveBills'))
 const LiveSavings = lazy(() => import('./screens/LiveSavings'))
 const LiveMarket = lazy(() => import('./screens/LiveMarket'))
@@ -122,7 +123,8 @@ export default function App() {
   useUniReminders()
   usePromoConfirms()
   useOAuthReturn()
-  const inRoom = loc.pathname.startsWith('/chats/')
+  const chatsUnread = useLive().me?.profile.chatsUnread ?? 0
+  const inRoom = loc.pathname.startsWith('/chats/') || loc.pathname.startsWith('/messages/')
   const [splash, setSplash] = useState(true)
   const [authView, setAuthView] = useState<'landing' | 'signup' | 'signin'>('landing')
   // Coming back from Paystack/Flutterwave or the ID check reloads the page: don't ask for the code again if this
@@ -222,6 +224,8 @@ export default function App() {
                 <Route path="/p2p/:id" element={<LiveP2POrder />} />
                 <Route path="/chats" element={LIVE ? <LiveChats /> : <Chats />} />
                 <Route path="/chats/:id" element={LIVE ? <LiveChatRoom /> : <ChatRoom />} />
+                <Route path="/messages" element={<Navigate to="/chats" replace />} />
+                <Route path="/messages/:id" element={LIVE ? <LiveMessages /> : <Navigate to="/chats" replace />} />
                 <Route path="/residency" element={<Residency />} />
                 <Route path="/rewards" element={<Rewards />} />
                 <Route path="/profile" element={<Profile />} />
@@ -244,6 +248,7 @@ export default function App() {
                     <>
                       {isActive && <motion.div layoutId="tab" className="absolute inset-0 rounded-2xl bg-gradient-to-b from-mint-400/20 to-transparent" />}
                       <Icon size={21} className={isActive ? 'text-mint-300' : 'text-slate-500'} strokeWidth={isActive ? 2.4 : 2} />
+                      {to === '/chats' && chatsUnread > 0 && <span className="absolute end-[calc(50%-1.2rem)] top-0 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">{chatsUnread > 99 ? '99+' : chatsUnread}</span>}
                       <span className={`text-[10px] font-semibold ${isActive ? 'text-mint-200' : 'text-slate-500'}`}>{t(key)}</span>
                     </>
                   )}

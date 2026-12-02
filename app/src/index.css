@@ -123,3 +123,10 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 /* Owner (v1.9.0): nothing on screen can be selected or long-pressed to copy; only a clear Copy button copies. */
 input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 img { -webkit-user-drag: none; }
+
+/* Chat rooms (v1.42.0): a soft dotted wallpaper with a faint mint glow behind the messages. */
+@utility chat-bg {
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-fg, #fff) 6%, transparent) 1px, transparent 0),
+    radial-gradient(120% 60% at 50% 0%, rgba(52, 211, 153, 0.06), transparent 70%);
+  background-size: 22px 22px, 100% 100%;
+}

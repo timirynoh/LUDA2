@@ -20,8 +20,8 @@ function useGet<T>(path: string) {
 
 /* ------------------------------- Content ------------------------------- */
 export function ContentTab({ staff }: { staff: StaffPerms | null }) {
-  const [status, setStatus] = useState<'review' | 'live' | 'removed'>('review')
-  const { data, err, load } = useGet<{ posts: BoardPost[] }>(`admin-board?status=${status}`)
+  const [status, setStatus] = useState<'review' | 'live' | 'removed' | 'chats'>('review')
+  const { data, err, load } = useGet<{ posts: BoardPost[] }>(`admin-board?status=${status === 'chats' ? 'review' : status}`)
   const [posting, setPosting] = useState<BoardKind | null>(null)
   const [msg, setMsg] = useState('')
   const canAct = staffCan(staff, 'content', 'edit')
@@ -36,12 +36,47 @@ export function ContentTab({ staff }: { staff: StaffPerms | null }) {
         <p className="mt-1 text-xs text-slate-400">Goes live straight away with the Official badge, pinned to the top.</p>
         <div className="mt-3 grid grid-cols-3 gap-2">{(Object.keys(BOARD) as BoardKind[]).map((k) => <button key={k} onClick={() => setPosting(k)} className="glass flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold"><span className="text-2xl">{BOARD[k].emoji}</span>{BOARD[k].label}</button>)}</div>
       </div>}
-      <Tabs value={status} onChange={setStatus} tabs={[{ value: 'review', label: '⏳ To check', badge: status === 'review' ? data?.posts.length : undefined }, { value: 'live', label: '🟢 Live' }, { value: 'removed', label: '🗑️ Removed' }]} />
+      <Tabs value={status} onChange={setStatus} tabs={[{ value: 'review', label: '⏳ To check', badge: status === 'review' ? data?.posts.length : undefined }, { value: 'live', label: '🟢 Live' }, { value: 'removed', label: '🗑️ Removed' }, { value: 'chats', label: '💬 Reported chats' }]} />
+      {status === 'chats' && <ChatReports canAct={canAct} />}
       {msg && <p className="rounded-2xl bg-fg/[0.05] p-3 text-center text-sm">{msg}</p>}
       {err && <p className="text-sm text-rose-300">{err}</p>}
-      {data && data.posts.length === 0 && <Empty emoji={status === 'review' ? '✅' : '🗂️'} title={status === 'review' ? 'Nothing to check' : 'Nothing here'} sub={status === 'review' ? 'News waiting for approval and posts hidden by 3 reports show up here.' : undefined} />}
-      {data?.posts.map((p) => <ReviewCard key={p.id} p={p} canAct={canAct} status={status} onReview={review} />)}
+      {status !== 'chats' && data && data.posts.length === 0 && <Empty emoji={status === 'review' ? '✅' : '🗂️'} title={status === 'review' ? 'Nothing to check' : 'Nothing here'} sub={status === 'review' ? 'News waiting for approval and posts hidden by 3 reports show up here.' : undefined} />}
+      {status !== 'chats' && data?.posts.map((p) => <ReviewCard key={p.id} p={p} canAct={canAct} status={status} onReview={review} />)}
       {posting && <PostForm kind={posting} official onClose={() => setPosting(null)} onDone={load} />}
+    </div>
+  )
+}
+
+/** Reported chat messages and people (v1.42.0). Remove = the message shows as deleted for everyone. */
+interface ChatReport { id: number; kind: 'dm' | 'group' | 'user'; reason: string; at: string; reporter: string; target: string | null; messageId: number | null; body: string | null; reports: number }
+function ChatReports({ canAct }: { canAct: boolean }) {
+  const { data, err, load } = useGet<{ reports: ChatReport[] }>('admin-chat-reports')
+  const [msg, setMsg] = useState('')
+  const close = async (r: ChatReport, remove: boolean) => {
+    setMsg('')
+    try { await api('POST', 'admin-chat-report', { id: r.id, remove }); setMsg(remove ? 'Message removed' : 'Report closed'); load() } catch (e) { setMsg(errMsg(e)) }
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {msg && <p className="rounded-2xl bg-fg/[0.05] p-3 text-center text-sm">{msg}</p>}
+      {err && <p className="text-sm text-rose-300">{err}</p>}
+      {data && data.reports.length === 0 && <Empty emoji="✅" title="No reported messages" sub="When someone reports a chat message or a person, it shows up here." />}
+      {data?.reports.map((r) => (
+        <div key={r.id} className="card flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="chip bg-fg/[0.06] py-0.5">{r.kind === 'dm' ? '💬 Private message' : r.kind === 'group' ? '👥 Group message' : '🙍 Person'}</span>
+            <span className="chip bg-rose-500/15 py-0.5 text-rose-200">🚩 {r.reason || 'No reason'}</span>
+            {r.reports > 1 && <span className="chip bg-gold-400/15 py-0.5 text-gold-200">{r.reports} open reports on this person</span>}
+            <span className="ms-auto text-slate-500">{ago(r.at)}</span>
+          </div>
+          {r.body != null && <p className="selectable whitespace-pre-line rounded-2xl bg-fg/[0.04] p-3 text-sm text-slate-200">{r.body || '📷 Photo / deleted'}</p>}
+          <p className="text-xs text-slate-400">Reported: @{r.target ?? '?'} · by @{r.reporter}. To freeze the account, open Users.</p>
+          {canAct && <div className="grid grid-cols-2 gap-2">
+            {r.messageId ? <button className="btn-ghost py-2.5 text-sm text-rose-300" onClick={() => void close(r, true)}><Trash2 size={15} /> Remove message</button> : <span />}
+            <button className="btn-ghost py-2.5 text-sm" onClick={() => void close(r, false)}><Eye size={15} /> Nothing wrong</button>
+          </div>}
+        </div>
+      ))}
     </div>
   )
 }

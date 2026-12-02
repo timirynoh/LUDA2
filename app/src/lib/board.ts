@@ -20,7 +20,6 @@ export const BOARD: Record<BoardKind, { label: string; one: string; emoji: strin
       { key: 'deposit', label: 'Deposit (months)', type: 'select', options: ['None', '1', '2'] },
       { key: 'area', label: 'Area / street', type: 'text', placeholder: 'e.g. Gönyeli, near Lemar' },
       { key: 'furnished', label: 'Furnished', type: 'bool' }, { key: 'bills', label: 'Bills included', type: 'bool' },
-      { key: 'contact', label: 'WhatsApp / phone', type: 'tel', placeholder: '+90 5xx …', optional: true },
     ],
   },
   job: {
@@ -31,7 +30,6 @@ export const BOARD: Record<BoardKind, { label: string; one: string; emoji: strin
       { key: 'jobType', label: 'Type', type: 'select', options: ['Part-time', 'Full-time', 'One-off', 'Internship'] },
       { key: 'pay', label: 'Pay (₺)', type: 'number', placeholder: 'e.g. 160' }, { key: 'unit', label: 'Per', type: 'select', options: ['hour', 'day', 'month', 'job'] },
       { key: 'permit', label: 'Helps with work permit', type: 'bool' },
-      { key: 'contact', label: 'How to apply (phone / email)', type: 'text', placeholder: 'e.g. +90 533… or jobs@…' },
     ],
   },
   event: {
@@ -69,7 +67,6 @@ export const BOARD: Record<BoardKind, { label: string; one: string; emoji: strin
       { key: 'unit', label: 'Per', type: 'select', options: ['job', 'hour', 'day', 'person', 'item'] },
       { key: 'area', label: 'Where you work', type: 'text', placeholder: 'e.g. All of Lefkoşa, or I come to you' },
       { key: 'hours', label: 'When you are available', type: 'text', placeholder: 'e.g. Weekdays after 5pm, weekends', optional: true },
-      { key: 'contact', label: 'WhatsApp / phone', type: 'tel', placeholder: '+90 5xx …' },
     ],
   },
   place: {

@@ -42,14 +42,12 @@ test('the app is told escrow is off; P2P, Exchanger and Market buying are refuse
   assert.match((await call('POST', 'market-buy', { id: crypto.randomUUID(), pin: '4826' }, T.ada)).j.error, PAUSED)
 })
 
-test('Market is listings only: a WhatsApp number is required and shown to buyers', async () => {
+test('Market is listings only: no phone number needed, buyers message the seller in Luda (v1.42.0)', async () => {
   const base = { title: 'Desk lamp', description: 'Works well', category: 'home', city: 'Lefkoşa', priceMinor: 150_00 }
-  assert.match((await call('POST', 'market-list', base, T.kwame)).j.error, /WhatsApp/)
-  assert.match((await call('POST', 'market-list', { ...base, contact: '12' }, T.kwame)).j.error, /country code/)
   const r = await call('POST', 'market-list', { ...base, contact: '+90 533 123 4567' }, T.kwame)
-  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.item.contact, '+905331234567')
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.item.contact ?? null, null)
   const list = (await call('GET', 'market', undefined, T.ada)).j
-  assert.equal(JSON.stringify(list).includes('+905331234567'), true)
+  assert.equal(JSON.stringify(list).includes('+905331234567'), false)
 })
 
 test('Flash requests are cash only: nothing is held, even if the app asks for Luda pay', async () => {
