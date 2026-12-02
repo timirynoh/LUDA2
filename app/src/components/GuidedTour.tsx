@@ -18,12 +18,12 @@ const STEPS: Step[] = WALLET ? [
   { target: '[data-tour="search"]', emoji: '🔎', title: 'Search', text: 'Looking for something? Search finds any feature fast.' },
   { target: '[data-tour="inbox"]', emoji: '🔔', title: 'Notifications', text: 'Payments, replies from support and updates land here.' },
 ] : [
-  { target: '[data-tour="balance"]', emoji: '💳', title: 'Pay for what you need', text: 'Bus tickets, bills, rent and airtime. Pick one, see the price, and pay by card, bank transfer or USSD. Luda never holds your money.' },
+  { target: '[data-tour="balance"]', emoji: '🧭', title: 'What do you need?', text: 'Homes, things for sale, services and deals from people in North Cyprus, all in one place.' },
   { target: '[data-tour="actions"]', emoji: '⚡', title: 'Shortcuts', text: 'Your favourite actions. Tap Edit to choose which ones show here.' },
-  { target: '[data-tour="nav/bills"]', emoji: '🧾', title: 'Bills', text: 'Electricity, water, internet, phone or rent. The Luda team pays them on the official sites and adds the receipt.' },
-  { target: '[data-tour="nav/payments"]', emoji: '📄', title: 'My payments', text: 'Everything you paid for, with receipts. If something can’t be delivered, the money goes back to your card or bank.' },
+  { target: '[data-tour="nav/market"]', emoji: '🛍️', title: 'Market', text: 'Buy and sell phones, furniture, clothes and more. Message the seller and meet in a safe place.' },
+  { target: '[data-tour="nav/services"]', emoji: '🛠️', title: 'Services', text: 'Find a plumber, hairdresser, cook or tutor, or offer what you are good at.' },
   { target: '[data-tour="nav/chats"]', emoji: '💬', title: 'Chats', text: 'Join groups for your country, university, church or mosque. Verified members can start their own.' },
-  { target: '[data-tour="nav/more"]', emoji: '🧭', title: 'Everything else', text: 'Bus tickets, housing, jobs, events, news, market, Flash help and residency help live here.' },
+  { target: '[data-tour="nav/more"]', emoji: '🧭', title: 'Everything else', text: 'Bills and bus tickets, jobs, events, news, the Cyprus guide and residency help live here.' },
   { target: '[data-tour="search"]', emoji: '🔎', title: 'Search', text: 'Looking for something? Search finds any feature fast.' },
   { target: '[data-tour="inbox"]', emoji: '🔔', title: 'Notifications', text: 'Payments, replies from support and updates land here.' },
 ]

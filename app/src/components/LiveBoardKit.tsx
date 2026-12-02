@@ -1,4 +1,5 @@
 // Live community posts: card, details sheet (report / remove), the posting form, and the "who can post" card.
+import { StaySafe } from './LiveGuides'
 import { BadgeCheck, Flag, MapPin, MessageCircle, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -21,6 +22,7 @@ export function facts(p: BoardPost): string[] {
     case 'event': return [d.category && String(d.category), d.date && new Date(String(d.date)).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), Number(d.price ?? 0) > 0 ? tl(d.price) : 'Free'].filter(Boolean) as string[]
     case 'news': return [d.category && String(d.category)].filter(Boolean) as string[]
     case 'promo': return [d.discount && String(d.discount), d.until && `until ${new Date(String(d.until)).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`].filter(Boolean) as string[]
+    case 'service': return [d.category && String(d.category), d.price && `from ${tl(d.price)}/${d.unit ?? 'job'}`].filter(Boolean) as string[]
     default: return [d.category && String(d.category), d.hours && String(d.hours)].filter(Boolean) as string[]
   }
 }
@@ -80,6 +82,7 @@ export function PostSheet({ p, onClose, onChange }: { p: BoardPost; onClose: () 
             <p className="text-xs text-slate-400">{p.official ? 'Official post' : `@${p.author} · ${p.authorVerified ? 'ID verified' : 'not verified'}`} · {ago(p.created_at)}</p></div>
         </div>
         {contact && <a href={wa.length >= 8 ? `https://wa.me/${wa.replace(/^\+/, '')}` : `mailto:${contact}`} target="_blank" rel="noreferrer" className="btn-primary py-3.5"><MessageCircle size={17} /> Contact {wa.length >= 8 ? 'on WhatsApp' : ''}</a>}
+        {contact && p.kind !== 'news' && p.kind !== 'place' && <StaySafe text={p.kind === 'job' ? 'Real employers never charge you to work or keep your passport.' : p.kind === 'service' ? 'Agree the price before the work starts, and pay when it is done.' : undefined} />}
         {p.kind === 'housing' && <p className="rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-100">🛡️ Never send a deposit before you've seen the place and met the landlord in person.</p>}
         {p.status === 'review' && p.mine && <p className="rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-100">⏳ A Luda team member is checking this. It will appear for everyone once approved.</p>}
         {p.review_note && p.mine && <p className="text-xs text-slate-400">Note from the team: {p.review_note}</p>}

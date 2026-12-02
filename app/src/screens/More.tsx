@@ -1,6 +1,6 @@
 // "More" (v1.36.0): everything grouped into clear sections with small tiles, no duplicates of the bottom bar.
 import { motion } from 'framer-motion'
-import { Landmark, LifeBuoy, ReceiptText, ShieldCheck, Siren, User, type LucideIcon } from 'lucide-react'
+import { BookOpen, Landmark, LifeBuoy, ReceiptText, ShieldCheck, Siren, User, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Header } from '../components/ui'
 import { WALLET } from '../config'
@@ -17,13 +17,14 @@ const EXTRA: Record<string, Tile> = {
   security: { id: 'security', to: '/security', icon: ShieldCheck, key: 'Security Center', c: 'from-emerald-500 to-teal-800' },
   help: { id: 'help', to: '/help', icon: LifeBuoy, key: 'Help & Support', c: 'from-sky-400 to-blue-700' },
   profile: { id: 'profile', to: '/profile', icon: User, key: 'profile.title', c: 'from-slate-400 to-slate-600' },
+  guide: { id: 'guide', to: '/guide', icon: BookOpen, key: 'Cyprus guide', c: 'from-sky-400 to-indigo-600' },
 }
 
 const noWallet = LIVE && !WALLET
 const GROUPS: [string, string, string[]][] = [
   ['💳', 'Pay', noWallet ? ['bills', 'transport', 'residency-fees', 'payments'] : ['bills', 'transport', 'send', 'savings']],
-  ['🏠', 'Live in Cyprus', ['housing', 'jobs', 'uni', 'residency', 'nearby', 'welcome']],
-  ['🤝', 'Community', ['community', 'news', 'market', 'flash', 'promos', ...(LIVE ? [] : ['deals', 'food'])]],
+  ['🏠', 'Live in Cyprus', ['guide', 'housing', 'jobs', 'uni', 'residency', 'nearby', 'welcome']],
+  ['🤝', 'Community', ['services', 'market', 'community', 'news', 'flash', 'promos', ...(LIVE ? [] : ['deals', 'food'])]],
   ['🎁', 'Rewards', ['rewards', 'challenges', 'invite', 'ambassador']],
   ['⚙️', 'Account & help', ['profile', 'security', 'help', 'admin']],
 ]

@@ -1,6 +1,7 @@
 // Live marketplace. Sellers must be ID-verified. With escrow ON the buyer's money is held by Luda until they confirm
 // they got the item. While escrow services are paused (config ESCROW, v1.33.0) it is listings only: buyers message the
 // seller on WhatsApp and pay them directly; Luda takes no payment and no fee.
+import { GuideLink } from '../components/LiveGuides'
 import { BadgeCheck, Camera, ImageOff, LifeBuoy, MapPin, MessageCircle, Phone, Plus, ShieldCheck, Tag } from 'lucide-react'
 import { ESCROW } from '../config'
 import { useState } from 'react'
@@ -93,7 +94,7 @@ function ItemSheet({ item, feePct, onClose, onDone }: { item: Item; feePct: numb
                 : <button className="btn-primary py-4" disabled={bal < x.price_minor} onClick={() => setBuy(true)}>{bal < x.price_minor ? `Need ${lira(x.price_minor)} in your Lira wallet` : `Buy for ${lira(x.price_minor)}`}</button>}
             <p className="text-center text-[11px] text-slate-500">Luda keeps {Math.round(feePct * 100)}% from the seller. Buyers pay no fee.</p>
           </> : <>
-            <div className="flex items-start gap-3 rounded-2xl bg-sky-400/10 p-3 text-xs text-sky-100"><ShieldCheck size={18} className="shrink-0" /> Meet in a public place, check the item, then pay the seller. Never send money before you have seen it.</div>
+            <div className="flex items-start gap-3 rounded-2xl bg-sky-400/10 p-3 text-xs text-sky-100"><ShieldCheck size={18} className="shrink-0" /> <span>Meet in a public place, check the item, then pay the seller. Never send money before you have seen it. <GuideLink slug="cy-scams" className="font-semibold underline">Common scams</GuideLink></span></div>
             {x.mine ? <p className="text-center text-sm text-slate-400">This is your listing.</p>
               : x.status !== 'active' ? <p className="text-center text-sm text-slate-400">This item is no longer available.</p>
                 : x.contact ? <a className="btn-primary py-4" href={`https://wa.me/${x.contact.replace(/^\+/, '')}?text=${encodeURIComponent(`Hi, is "${x.title}" on Luda still available?`)}`} target="_blank" rel="noreferrer"><MessageCircle size={17} /> Message the seller on WhatsApp</a>

@@ -1063,7 +1063,7 @@ function p2pBlock(p: Profile) {
 }
 
 /* ------------------------- community: posts, groups, banners, team ------------------------- */
-type BoardKind = 'housing' | 'job' | 'event' | 'news' | 'promo' | 'place'
+type BoardKind = 'housing' | 'job' | 'event' | 'news' | 'promo' | 'place' | 'service'
 /** Who can post what (shown in the app, enforced here). Staff with content 'edit' post as "Luda Official" and skip review. */
 export const BOARD_RULES: Record<BoardKind, { kyc: boolean; staffOnly?: boolean; minAgeDays?: number; review?: boolean; maxLive: number; perDay: number; days: number }> = {
   housing: { kyc: true, maxLive: 3, perDay: 3, days: 30 },
@@ -1072,6 +1072,7 @@ export const BOARD_RULES: Record<BoardKind, { kyc: boolean; staffOnly?: boolean;
   news: { kyc: true, minAgeDays: 7, review: true, maxLive: 5, perDay: 2, days: 0 },
   promo: { kyc: true, maxLive: 5, perDay: 5, days: 14 },
   place: { kyc: true, staffOnly: true, maxLive: 0, perDay: 0, days: 0 },
+  service: { kyc: true, maxLive: 3, perDay: 2, days: 60 }, // v1.41.0: people offering services (plumbing, hair, cooking…)
 }
 const BOARD_KINDS = Object.keys(BOARD_RULES) as BoardKind[]
 const boardKind = (v: unknown) => { const k = String(v ?? '') as BoardKind; if (!BOARD_KINDS.includes(k)) throw new Fail('Unknown post type'); return k }
@@ -3175,7 +3176,7 @@ const routes: Record<string, Route> = {
   },
   'GET guides': async ({ d, url }) => {
     const kind = url.searchParams.get('kind')
-    return { guides: (await d.db.fn<Record<string, unknown>[]>('luda_guides', { p_kind: kind && ['guide', 'terms', 'tip', 'policy'].includes(kind) ? kind : null })).map((g) => ({ ...g, updated_by: undefined })) }
+    return { guides: (await d.db.fn<Record<string, unknown>[]>('luda_guides', { p_kind: kind && ['guide', 'terms', 'tip', 'policy', 'cyprus'].includes(kind) ? kind : null })).map((g) => ({ ...g, updated_by: undefined })) }
   },
   'POST terms-accept': async ({ req, env, d, body }) => {
     const p = await me(req, env, d)

@@ -1,5 +1,5 @@
 // Live community posts: what each kind asks for, and the posting rules shown to people (the server enforces the same rules).
-export type BoardKind = 'housing' | 'job' | 'event' | 'news' | 'promo' | 'place'
+export type BoardKind = 'housing' | 'job' | 'event' | 'news' | 'promo' | 'place' | 'service'
 export interface BoardField { key: string; label: string; type: 'text' | 'number' | 'select' | 'bool' | 'date' | 'tel'; options?: string[]; placeholder?: string; optional?: boolean }
 export interface BoardPost {
   id: string; kind: BoardKind; title: string; body: string; data: Record<string, string | number | boolean>; city: string
@@ -58,6 +58,18 @@ export const BOARD: Record<BoardKind, { label: string; one: string; emoji: strin
     fields: [
       { key: 'shop', label: 'Shop / place', type: 'text', placeholder: 'e.g. Lemar Gönyeli' }, { key: 'discount', label: 'Deal', type: 'text', placeholder: 'e.g. 30% off, 2 for 1' },
       { key: 'until', label: 'Valid until', type: 'date', optional: true },
+    ],
+  },
+  service: {
+    label: 'Services', one: 'service', emoji: '🛠️', tint: 'from-amber-400 to-rose-600', title: 'e.g. Plumber: leaks, taps and toilets fixed same day', body: 'What you do, your experience, where you can go, what you bring…',
+    empty: 'No services yet. Good at something (plumbing, hair, cooking, tutoring, repairs)? Verify your ID and offer it here.',
+    fields: [
+      { key: 'category', label: 'Service', type: 'select', options: ['Plumbing', 'Electrical', 'Hair & braids', 'Beauty & nails', 'Cooking & food', 'Cleaning', 'Moving', 'Phone & laptop repair', 'Tutoring', 'Photography', 'Tailoring', 'Other'] },
+      { key: 'price', label: 'Price from (₺)', type: 'number', placeholder: 'e.g. 300' },
+      { key: 'unit', label: 'Per', type: 'select', options: ['job', 'hour', 'day', 'person', 'item'] },
+      { key: 'area', label: 'Where you work', type: 'text', placeholder: 'e.g. All of Lefkoşa, or I come to you' },
+      { key: 'hours', label: 'When you are available', type: 'text', placeholder: 'e.g. Weekdays after 5pm, weekends', optional: true },
+      { key: 'contact', label: 'WhatsApp / phone', type: 'tel', placeholder: '+90 5xx …' },
     ],
   },
   place: {

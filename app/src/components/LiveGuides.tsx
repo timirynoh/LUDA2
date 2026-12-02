@@ -10,7 +10,7 @@ import { Empty } from './LiveKit'
 import { errMsg } from './LiveMoney'
 import { Header, Sheet } from './ui'
 
-export interface Guide { slug: string; kind: 'guide' | 'terms' | 'tip' | 'help' | 'privacy' | 'policy'; topic?: string | null; sort?: number; title: string; intro: string; steps: { title: string; body: string }[]; version: number; updated_at: string; updated_by?: string }
+export interface Guide { slug: string; kind: 'guide' | 'terms' | 'tip' | 'help' | 'privacy' | 'policy' | 'cyprus'; topic?: string | null; sort?: number; title: string; intro: string; steps: { title: string; body: string }[]; version: number; updated_at: string; updated_by?: string }
 
 const cache: Record<string, Guide> = {}
 let tipsLoaded: Promise<void> | null = null
@@ -151,9 +151,9 @@ export function GuidesTab({ staff }: { staff: StaffPerms | null }) {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-slate-400">Everything users read in guides, the ⓘ tips and the Terms comes from here. Changes show in the app straight away (no update needed).</p>
       {err && <p className="text-sm text-rose-300">{err}</p>}
-      {!list ? <p className="text-sm text-slate-500">Loading…</p> : list.length === 0 ? <Empty emoji="📘" title="No guides" /> : (['terms', 'privacy', 'policy', 'help', 'guide', 'tip'] as const).map((k) => (
+      {!list ? <p className="text-sm text-slate-500">Loading…</p> : list.length === 0 ? <Empty emoji="📘" title="No guides" /> : (['terms', 'privacy', 'policy', 'help', 'cyprus', 'guide', 'tip'] as const).map((k) => (
         <section key={k} className="flex flex-col gap-2">
-          <div className="flex items-center justify-between"><p className="label">{k === 'terms' ? 'Terms & Conditions' : k === 'privacy' ? 'Privacy notice' : k === 'policy' ? 'Policies & About (public pages)' : k === 'help' ? 'Help Center articles' : k === 'guide' ? 'Guides (send them in chats)' : 'ⓘ Info tips'}</p>
+          <div className="flex items-center justify-between"><p className="label">{k === 'terms' ? 'Terms & Conditions' : k === 'privacy' ? 'Privacy notice' : k === 'policy' ? 'Policies & About (public pages)' : k === 'help' ? 'Help Center articles' : k === 'cyprus' ? 'Cyprus guide (/guide)' : k === 'guide' ? 'Guides (send them in chats)' : 'ⓘ Info tips'}</p>
             {k === 'help' && canEdit && <button className="chip bg-mint-400/15 px-3 py-1.5 text-xs text-mint-200" onClick={() => setAdding(true)}><Plus size={13} /> New article</button>}</div>
           {group(k).map((g) => (
             <div key={g.slug} className="card flex items-center gap-3 py-3">
@@ -220,5 +220,16 @@ function GuideEditor({ g, onClose, onDone }: { g: Guide; onClose: () => void; on
         {g.kind === 'guide' && <Link className="text-center text-xs text-mint-300" to={`/guide/${g.slug}`}>Open the page</Link>}
       </div>
     </Sheet>
+  )
+}
+
+/** "Stay safe" reminder under every contact button (v1.41.0): opens the Common scams guide. */
+export function StaySafe({ text = 'Never pay a deposit or fee before you see it in person.' }: { text?: string }) {
+  if (!LIVE) return null
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 rounded-2xl bg-gold-400/10 p-3 text-xs text-gold-200">
+      <span>🛡️ {text}</span>
+      <GuideLink slug="cy-scams" className="font-semibold underline">Common scams</GuideLink>
+    </p>
   )
 }

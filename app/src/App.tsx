@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeftRight, Grid2x2, Home as HomeIcon, MessageCircle, ReceiptText, Wallet as WalletIcon, Zap } from 'lucide-react'
+import { ArrowLeftRight, Grid2x2, Hammer, Home as HomeIcon, MessageCircle, ShoppingBag, Wallet as WalletIcon } from 'lucide-react'
 import { WALLET } from './config'
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Header, Toasts } from './components/ui'
@@ -66,6 +66,7 @@ const KycReturn = lazy(() => import('./screens/KycReturn'))
 const LiveAdmin = lazy(() => import('./screens/LiveAdmin'))
 const LiveExchange = lazy(() => import('./screens/LiveExchange'))
 const LiveBoard = lazy(() => import('./screens/LiveBoard'))
+const CyprusGuide = lazy(() => import('./screens/CyprusGuide'))
 const LiveChats = lazy(() => import('./screens/LiveChats'))
 const LiveP2POrder = lazy(() => import('./screens/LiveP2P'))
 const LiveChatRoom = lazy(() => import('./screens/LiveChatRoom'))
@@ -91,8 +92,9 @@ const TABS = WALLET ? [
   { to: '/more', icon: Grid2x2, key: 'nav.more' },
 ] : [
   { to: '/', icon: HomeIcon, key: 'nav.home' },
-  { to: '/bills', icon: Zap, key: 'nav.bills' },
-  { to: '/payments', icon: ReceiptText, key: 'nav.payments' },
+  // v1.41.0: community first. Bills and My payments live in More → Pay.
+  { to: '/market', icon: ShoppingBag, key: 'nav.market' },
+  { to: '/services', icon: Hammer, key: 'nav.services' },
   { to: '/chats', icon: MessageCircle, key: 'nav.chats' },
   { to: '/more', icon: Grid2x2, key: 'nav.more' },
 ]
@@ -200,6 +202,7 @@ export default function App() {
                 <Route path="/check" element={<TicketCheckPage />} />
                 <Route path="/terms" element={<GuidePage slug="terms" />} />
                 {(['/about', '/contact', '/fees', '/privacy', '/refunds', '/aml'] as const).map((p) => <Route key={p} path={p} element={<PolicyPage path={p} />} />)}
+                <Route path="/guide" element={<CyprusGuide />} />
                 <Route path="/guide/:slug" element={<GuideRoute />} />
                 <Route path="/disputes" element={LIVE ? <Navigate to="/help" replace /> : <DisputeList />} />
                 <Route path="/send" element={LIVE ? <Navigate to={WALLET ? '/wallet?a=send' : '/payments'} replace /> : <SendScreen />} />
@@ -214,6 +217,7 @@ export default function App() {
                 <Route path="/challenges" element={<Challenges />} />
                 <Route path="/promos" element={LIVE ? <LiveBoard key="promo" kind="promo" /> : <Promos />} />
                 <Route path="/places" element={<LiveBoard key="place" kind="place" />} />
+                <Route path="/services" element={<LiveBoard key="service" kind="service" />} />
                 <Route path="/disputes/:id" element={LIVE ? <Navigate to="/help" replace /> : <DisputeView />} />
                 <Route path="/p2p/:id" element={<LiveP2POrder />} />
                 <Route path="/chats" element={LIVE ? <LiveChats /> : <Chats />} />

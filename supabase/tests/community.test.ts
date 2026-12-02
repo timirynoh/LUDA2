@@ -75,6 +75,11 @@ test('posts: ID needed, scams blocked, news reviewed first, 3 reports hide a pos
   assert.equal(g.canPost, false); assert.match(g.why, /Verify your ID/)
   assert.equal((await call('POST', 'board-post', { kind: 'housing', title: 'Room in Girne' }, T.ada)).status, 403)
   assert.match((await call('POST', 'board-post', { kind: 'housing', title: 'Room in Girne', body: 'Send deposit first to secure it' }, T.kwame)).j.error, /upfront|deposit|outside/i)
+  // v1.41.0: people offer services (plumbing, hair…); same rules: verified ID, scam filter, limits
+  assert.equal((await call('POST', 'board-post', { kind: 'service', title: 'Plumber in Lefkoşa' }, T.ada)).status, 403, 'unverified people cannot offer services')
+  const sv = await call('POST', 'board-post', { kind: 'service', title: 'Plumber: leaks and taps fixed', body: 'Same day in Lefkoşa.', data: { category: 'Plumbing', price: 300, unit: 'job', contact: '+90 533 111 2233' }, city: 'lefkosa' }, T.kwame)
+  assert.equal(sv.status, 200, JSON.stringify(sv.j))
+  assert.ok((await call('GET', 'board?kind=service', undefined, T.ada)).j.items.some((x: any) => x.title === 'Plumber: leaks and taps fixed' && x.data.category === 'Plumbing'))
   const h = await call('POST', 'board-post', { kind: 'housing', title: 'Bright room near NEU', body: 'Quiet flat, 2 min walk to campus.', data: { type: 'Room', price: 6500, furnished: true, 'bad key': 1 }, city: 'lefkosa', files: [PHOTO] }, T.kwame)
   assert.equal(h.status, 200, JSON.stringify(h.j)); assert.equal(h.j.status, 'live'); assert.deepEqual(h.j.post.data, { type: 'Room', price: 6500, furnished: true })
   const feed = (await call('GET', 'board?kind=housing', undefined, T.ada)).j

@@ -2,7 +2,7 @@ import { ESCROW, WALLET } from '../config'
 
 /** Shortcuts that only exist with a wallet (closed since v1.34.0: every service is paid directly). */
 const NO_WALLET = ['deposit', 'withdraw', 'convert', 'send', 'savings']
-import { Flame, MapPin, MessageCircle, Wrench, Send, PiggyBank, ShoppingBag, Tag, Newspaper, Trophy, UserPlus, Megaphone, Luggage, ArrowDownLeft, ArrowUpRight, Briefcase, Building2, Bus, Gift, GraduationCap, Handshake, House, Repeat, ShieldCheck, Users, UtensilsCrossed, Zap, type LucideIcon } from 'lucide-react'
+import { Flame, Hammer, MapPin, MessageCircle, Wrench, Send, PiggyBank, ShoppingBag, Tag, Newspaper, Trophy, UserPlus, Megaphone, Luggage, ArrowDownLeft, ArrowUpRight, Briefcase, Building2, Bus, Gift, GraduationCap, Handshake, House, Repeat, ShieldCheck, Users, UtensilsCrossed, Zap, type LucideIcon } from 'lucide-react'
 
 export interface Action { id: string; to: string; icon: LucideIcon; key: string; c: string; admin?: boolean }
 
@@ -29,6 +29,7 @@ export const ACTIONS: Action[] = ([
   { id: 'savings', to: '/savings', icon: PiggyBank, key: 'act.savings', c: 'from-pink-400 to-fuchsia-700' },
   { id: 'market', to: '/market', icon: ShoppingBag, key: 'act.market', c: 'from-amber-300 to-rose-600' },
   { id: 'flash', to: '/flash', icon: Wrench, key: 'act.flash', c: 'from-yellow-300 to-orange-600' },
+  { id: 'services', to: '/services', icon: Hammer, key: 'act.services', c: 'from-amber-400 to-rose-600' },
   { id: 'chats', to: '/chats', icon: MessageCircle, key: 'nav.chats', c: 'from-emerald-400 to-teal-700' },
   { id: 'nearby', to: '/nearby?cat=grocery', icon: MapPin, key: 'nav.nearby', c: 'from-sky-400 to-indigo-600' },
   { id: 'food', to: '/nearby', icon: UtensilsCrossed, key: 'act.food', c: 'from-rose-400 to-pink-600' },

@@ -52,9 +52,9 @@ export default function Home() {
   // Saved shortcuts that no longer exist (wallet ones since v1.34.0) are skipped; empty spots get useful defaults.
   // v1.36.0 (tidy Home): the payment card already has bus tickets and bills, so shortcuts don't repeat them.
   const tidy = LIVE && !WALLET
-  const onCard = tidy ? ['bills', 'transport'] : []
+  const onCard = tidy ? ['housing', 'market', 'services', 'promos'] : []
   const mine = s.shortcuts.filter((id) => ACTIONS.some((a) => a.id === id) && !onCard.includes(id))
-  const ids = mine.length >= 4 ? mine : [...mine, ...(tidy ? ['housing', 'jobs', 'market', 'flash'] : ['bills', 'transport', 'housing', 'flash']).filter((x) => !mine.includes(x))].slice(0, Math.max(4, mine.length))
+  const ids = mine.length >= 4 ? mine : [...mine, ...(tidy ? ['bills', 'jobs', 'flash', 'community'] : ['bills', 'transport', 'housing', 'flash']).filter((x) => !mine.includes(x))].slice(0, Math.max(4, mine.length))
   const actions = ids.map((id) => ACTIONS.find((a) => a.id === id)).filter((a) => a && (!a.admin || s.isAdmin)) as typeof ACTIONS
 
   const shortcuts = (
@@ -109,19 +109,22 @@ export default function Home() {
 
       {!tidy && s.sections.flash && <FlashBubbles />}
 
-      {/* v1.34.0: no wallet. Instead of a balance, the four things people pay for, then they pay directly. */}
+      {/* v1.41.0: community first. The four things people come for; paying bills stays one tap away. */}
       {LIVE && !WALLET ? (
         <motion.div initial={{ scale: 0.97 }} animate={{ scale: 1 }} data-tour="balance"
           className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-500 via-emerald-700 to-emerald-950 p-5 text-white shadow-2xl shadow-emerald-900/40">
           <div className="absolute -top-16 -right-10 size-56 rounded-full bg-gold-300/25 blur-3xl" />
           <div className="relative">
-            <p className="text-sm font-medium text-emerald-100/80">What do you want to pay for?</p>
+            <p className="text-sm font-medium text-emerald-100/80">What do you need today?</p>
             <div className="mt-3 grid grid-cols-4 gap-2">
-              {([['/transport', '🚌', 'Bus ticket'], ['/bills', '⚡', 'Bills'], ['/bills', '🏠', 'Rent'], ['/bills', '📱', 'Airtime']] as const).map(([to, e, l]) => (
+              {([['/housing', '🏠', 'Homes'], ['/market', '🛍️', 'Market'], ['/services', '🛠️', 'Services'], ['/promos', '🔥', 'Deals']] as const).map(([to, e, l]) => (
                 <Link key={l} to={to} className="flex flex-col items-center gap-1 rounded-2xl bg-black/20 px-1 py-3 text-center backdrop-blur"><span className="text-2xl">{e}</span><span className="text-[11px] font-semibold leading-tight">{l}</span></Link>
               ))}
             </div>
-            <p className="mt-3 text-xs text-emerald-100/80">Pay by card, bank transfer or USSD. Luda never holds your money.{(me?.profile.discountMinor ?? 0) > 0 ? ` 🎁 ₺${(me!.profile.discountMinor! / 100).toLocaleString()} off your next payment.` : ''}</p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100/85">
+              <span>From people in North Cyprus, with verified IDs.</span>
+              <Link to="/bills" className="rounded-full bg-black/25 px-3 py-1.5 font-semibold text-white">⚡ Pay a bill</Link>
+            </div>
           </div>
         </motion.div>
       ) : <motion.div initial={{ scale: 0.97 }} animate={{ scale: 1 }} data-tour="balance"
@@ -154,6 +157,10 @@ export default function Home() {
         <OpportunityNudge />
         {shortcuts}
         <HomeBanners />
+        <BoardStrip kind="service" title="🛠️ Services near you" to="/services" />
+        <BoardStrip kind="housing" title="🏠 New homes" to="/housing" />
+        <GuideCard />
+        <BoardStrip kind="event" title="🎉 Coming up" to="/community" />
         {s.sections.flash && <FlashBubbles />}
         <RewardsRow />
       </> : <>
@@ -309,5 +316,16 @@ function Customize({ open, onClose }: { open: boolean; onClose: () => void }) {
         <button className="btn-primary py-4" onClick={save}>Save my home</button>
       </div>
     </Sheet>
+  )
+}
+
+/** The Cyprus guide on Home (v1.41.0): how to live here and avoid the common scams. */
+function GuideCard() {
+  return (
+    <Link to="/guide" className="card flex items-center gap-3 border-sky-400/20 bg-gradient-to-r from-sky-500/10 to-indigo-500/10">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 text-xl">📘</span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Cyprus guide</span><span className="block text-xs text-slate-400">Residency, renting safely, money, health and the common scams to avoid.</span></span>
+      <ChevronRight size={18} className="shrink-0 text-slate-500 rtl:rotate-180" />
+    </Link>
   )
 }

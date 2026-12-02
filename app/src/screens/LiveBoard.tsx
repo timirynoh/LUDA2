@@ -1,4 +1,4 @@
-// Live: real community posts from the server (no sample data). One screen per kind: housing, jobs, events, news, promos, places.
+// Live: real community posts from the server (no sample data). One screen per kind: housing, jobs, events, news, promos, places, services.
 import { useMemo, useState } from 'react'
 import { Empty, Tabs, useApi } from '../components/LiveKit'
 import { PostCard, PostForm, PostSheet, RulesCard } from '../components/LiveBoardKit'
@@ -11,6 +11,7 @@ import { BOARD, type BoardFeed, type BoardKind, type BoardPost } from '../lib/bo
 const SUB: Record<BoardKind, string> = {
   housing: 'Rooms, flats and dorms from verified people', job: 'Work from verified employers', event: 'Worship, culture, sports and meet-ups',
   news: 'Checked updates for students in North Cyprus', promo: 'Deals spotted by students', place: 'Places checked by the Luda team',
+  service: 'Plumbers, hair, food, tutors and more from verified people',
 }
 
 export default function LiveBoard({ kind }: { kind: BoardKind }) {
@@ -24,7 +25,7 @@ export default function LiveBoard({ kind }: { kind: BoardKind }) {
   // Quick paid jobs (Flash help) live on their own board; show them here too so nobody looking for work misses them.
   const flash = useApi<{ open: { id: string; title: string; reward_minor: number; city: string; poster_name?: string; mine: boolean }[] }>(kind === 'job' ? 'flash' : null).data
   const quick = (flash?.open ?? []).filter((j) => !j.mine).sort((a, b) => Number(b.city === s.city) - Number(a.city === s.city))
-  const filterKey = kind === 'housing' ? 'type' : kind === 'job' ? 'jobType' : kind === 'event' || kind === 'news' || kind === 'place' ? 'category' : ''
+  const filterKey = kind === 'housing' ? 'type' : kind === 'job' ? 'jobType' : kind === 'event' || kind === 'news' || kind === 'place' || kind === 'service' ? 'category' : ''
   const options = B.fields.find((f) => f.key === filterKey)?.options ?? []
   const list = useMemo(() => {
     let l = tab === 'mine' ? data?.mine ?? [] : data?.items ?? []
@@ -50,7 +51,7 @@ export default function LiveBoard({ kind }: { kind: BoardKind }) {
             <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
               {quick.slice(0, 8).map((j) => (
                 <Link key={j.id} to="/flash" className="card flex w-56 shrink-0 flex-col gap-1.5">
-                  <span className="chip self-start bg-gold-400/20 py-0.5 text-[11px] font-bold text-gold-200">₺{(j.reward_minor / 100).toLocaleString('en-US')} · paid via Luda</span>
+                  <span className="chip self-start bg-gold-400/20 py-0.5 text-[11px] font-bold text-gold-200">₺{(j.reward_minor / 100).toLocaleString('en-US')} · budget</span>
                   <p className="line-clamp-2 text-sm font-bold">{j.title}</p>
                   <p className="text-[11px] text-slate-500">@{j.poster_name}{j.city ? ` · ${CITIES.find((c) => c.id === j.city)?.name ?? ''}` : ''}</p>
                 </Link>
